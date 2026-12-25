@@ -1,0 +1,103 @@
+{
+  "samples": [
+    {
+      "id": "sample-mixed-renovation",
+      "name": "Mixed renovation debris",
+      "description": "A small interior renovation with separated masonry, timber, and metal offcuts.",
+      "image": "https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1200&q=80",
+      "location": "Pune, Maharashtra"
+    },
+    {
+      "id": "sample-concrete-demolition",
+      "name": "Concrete demolition",
+      "description": "Concrete and brick rubble staged for a potential recovery assessment.",
+      "image": "https://images.unsplash.com/photo-1541888946425-d81bb19240f5?auto=format&fit=crop&w=1200&q=80",
+      "location": "Pune, Maharashtra"
+    },
+    {
+      "id": "sample-timber-salvage",
+      "name": "Timber salvage",
+      "description": "Reusable timber boards and fittings set aside during a building retrofit.",
+      "image": "https://images.unsplash.com/photo-1531834685032-c34bf0d84c77?auto=format&fit=crop&w=1200&q=80",
+      "location": "Mumbai, Maharashtra"
+    },
+    {
+      "id": "sample-site-mixed",
+      "name": "Site sorting area",
+      "description": "A mixed site-sorting area with a range of materials and uncertain condition.",
+      "image": "https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=1200&q=80",
+      "location": "Nashik, Maharashtra"
+    }
+  ],
+  "analyses": {
+    "sample-mixed-renovation": {
+      "sample_id": "sample-mixed-renovation",
+      "status": "Demo Analysis – Sample Results",
+      "notice": "These results demonstrate the expected output of the future AI-based detection system. Actual detection will be integrated in a later development stage.",
+      "materials": [
+        { "material_id": "concrete", "name": "Concrete", "confidence": 96, "count": 12, "quantity": 2.4, "unit": "tonnes", "condition": "Mixed rubble", "measurement_source": "Sample estimate" },
+        { "material_id": "brick", "name": "Brick", "confidence": 93, "count": 8, "quantity": 620, "unit": "pieces", "condition": "Mixed; inspect for intact units", "measurement_source": "Sample estimate" },
+        { "material_id": "wood", "name": "Wood", "confidence": 89, "count": 5, "quantity": 180, "unit": "kg", "condition": "Unassessed; check for treatment", "measurement_source": "Sample estimate" },
+        { "material_id": "plastic", "name": "Plastic", "confidence": 91, "count": 4, "quantity": 0.12, "unit": "cubic metres", "condition": "Mixed; sort by polymer", "measurement_source": "Sample estimate" }
+      ]
+    },
+    "sample-concrete-demolition": {
+      "sample_id": "sample-concrete-demolition",
+      "status": "Demo Analysis – Sample Results",
+      "notice": "These results demonstrate the expected output of the future AI-based detection system. Actual detection will be integrated in a later development stage.",
+      "materials": [
+        { "material_id": "concrete", "name": "Concrete", "confidence": 97, "count": 18, "quantity": 4.8, "unit": "tonnes", "condition": "Broken rubble", "measurement_source": "Sample estimate" },
+        { "material_id": "brick", "name": "Brick", "confidence": 92, "count": 10, "quantity": 950, "unit": "pieces", "condition": "Mixed; inspect for intact units", "measurement_source": "Sample estimate" },
+        { "material_id": "metal", "name": "Metal", "confidence": 88, "count": 6, "quantity": 75, "unit": "kg", "condition": "Unsorted offcuts", "measurement_source": "Sample estimate" }
+      ]
+    },
+    "sample-timber-salvage": {
+      "sample_id": "sample-timber-salvage",
+      "status": "Demo Analysis – Sample Results",
+      "notice": "These results demonstrate the expected output of the future AI-based detection system. Actual detection will be integrated in a later development stage.",
+      "materials": [
+        { "material_id": "wood", "name": "Wood", "confidence": 94, "count": 14, "quantity": 420, "unit": "kg", "condition": "Appears reusable; inspect for treatment", "measurement_source": "Sample estimate" },
+        { "material_id": "metal", "name": "Metal", "confidence": 86, "count": 3, "quantity": 28, "unit": "kg", "condition": "Separated fittings", "measurement_source": "Sample estimate" }
+      ]
+    },
+    "sample-site-mixed": {
+      "sample_id": "sample-site-mixed",
+      "status": "Demo Analysis – Sample Results",
+      "notice": "These results demonstrate the expected output of the future AI-based detection system. Actual detection will be integrated in a later development stage.",
+      "materials": [
+        { "material_id": "mixed", "name": "Mixed / unknown", "confidence": 54, "count": 9, "quantity": 0.8, "unit": "tonnes", "condition": "Unsorted; manual inspection recommended", "measurement_source": "Sample estimate" },
+        { "material_id": "concrete", "name": "Concrete", "confidence": 72, "count": 5, "quantity": 0.5, "unit": "tonnes", "condition": "Mixed rubble", "measurement_source": "Sample estimate" }
+      ]
+    }
+  },
+  "recommendations": [
+    { "material_id": "concrete", "material": "Concrete", "route": "Recycled aggregate", "explanation": "May be processed into recycled aggregate for suitable applications after sorting and processing.", "note": "Requires appropriate processing and quality checks. Acceptance depends on local rules and recycler criteria." },
+    { "material_id": "brick", "material": "Bricks", "route": "Direct reuse or crushed aggregate", "explanation": "Intact bricks may be considered for reuse after careful inspection; broken bricks may have recycling options.", "note": "Check for contamination, damage, and suitability before reuse." },
+    { "material_id": "wood", "material": "Wood", "route": "Salvage or approved wood recovery", "explanation": "Clean, structurally sound wood may be suitable for reuse or material recovery.", "note": "Treated, painted, or contaminated wood needs appropriate handling." },
+    { "material_id": "plastic", "material": "Plastic", "route": "Sorting by polymer type", "explanation": "Separate clean plastics by polymer type before contacting a recycler.", "note": "Contamination and mixed polymers may limit recycling options." },
+    { "material_id": "metal", "material": "Metal", "route": "Scrap metal recovery", "explanation": "Separating ferrous and non-ferrous items can support downstream recovery.", "note": "Handle sharp edges safely and confirm the receiving facility's requirements." },
+    { "material_id": "mixed", "material": "Mixed / unknown", "route": "Manual sorting and assessment", "explanation": "A site inspection and sorting step can identify separable reusable materials.", "note": "Do not assume suitability; use qualified site staff for hazardous or unknown materials." }
+  ],
+  "listings": [
+    { "id": "listing-brick-01", "material_id": "brick", "material": "Salvaged red bricks", "quantity": 1200, "unit": "pieces", "condition": "Clean, reclaimed; inspection recommended", "location": "Pune, Maharashtra", "price": 8, "currency": "INR", "price_unit": "piece", "availability": "Available", "image": "https://images.unsplash.com/photo-1581094794329-c8112a89af12?auto=format&fit=crop&w=900&q=80", "description": "Recovered bricks from a small retrofit. Buyer should inspect dimensions and condition before collection." },
+    { "id": "listing-wood-01", "material_id": "wood", "material": "Reusable timber boards", "quantity": 340, "unit": "kg", "condition": "Used; apparently untreated, verify before use", "location": "Mumbai, Maharashtra", "price": 18, "currency": "INR", "price_unit": "kg", "availability": "Available", "image": "https://images.unsplash.com/photo-1523413651479-597eb2da0ad6?auto=format&fit=crop&w=900&q=80", "description": "Mixed lengths of recovered timber, offered as a sample listing. Confirm dimensions and any treatment history." },
+    { "id": "listing-concrete-01", "material_id": "concrete", "material": "Crushed concrete aggregate", "quantity": 3.5, "unit": "tonnes", "condition": "Processed sample; quality verification required", "location": "Pune, Maharashtra", "price": 450, "currency": "INR", "price_unit": "tonne", "availability": "Available", "image": "https://images.unsplash.com/photo-1523413651479-597eb2da0ad6?auto=format&fit=crop&w=900&q=80", "description": "Illustrative reclaimed aggregate listing. Confirm grading, test results, and intended use with supplier." },
+    { "id": "listing-metal-01", "material_id": "metal", "material": "Mixed steel offcuts", "quantity": 85, "unit": "kg", "condition": "Unsorted offcuts", "location": "Nashik, Maharashtra", "price": 28, "currency": "INR", "price_unit": "kg", "availability": "Available", "image": "https://images.unsplash.com/photo-1504917595217-d4dc5ebe6122?auto=format&fit=crop&w=900&q=80", "description": "Sample listing for reusable and recyclable metal offcuts. Verify grade and safe handling." },
+    { "id": "listing-door-01", "material_id": "wood", "material": "Recovered interior doors", "quantity": 12, "unit": "pieces", "condition": "Used; dimensions vary", "location": "Pune, Maharashtra", "price": 650, "currency": "INR", "price_unit": "piece", "availability": "Limited", "image": "https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=900&q=80", "description": "Doors recovered during a renovation. Check size, hardware, and condition before reuse." },
+    { "id": "listing-tile-01", "material_id": "brick", "material": "Surplus ceramic tiles", "quantity": 24, "unit": "cubic metres", "condition": "Mixed lots; sample stock", "location": "Mumbai, Maharashtra", "price": 220, "currency": "INR", "price_unit": "square metre", "availability": "Available", "image": "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=900&q=80", "description": "Example surplus tile listing, not a confirmed inventory. Verify dimensions, quantity, and breakage." },
+    { "id": "listing-window-01", "material_id": "metal", "material": "Reusable window frames", "quantity": 18, "unit": "pieces", "condition": "Used; inspect seals and fixings", "location": "Pune, Maharashtra", "price": 900, "currency": "INR", "price_unit": "piece", "availability": "Limited", "image": "https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=900&q=80", "description": "Sample recovered frame listing. Dimensions and material should be confirmed before reuse." },
+    { "id": "listing-plastic-01", "material_id": "plastic", "material": "Clean plastic conduit offcuts", "quantity": 60, "unit": "kg", "condition": "Sorted sample; polymer unverified", "location": "Nashik, Maharashtra", "price": 14, "currency": "INR", "price_unit": "kg", "availability": "Available", "image": "https://images.unsplash.com/photo-1621905251918-48416bd8575a?auto=format&fit=crop&w=900&q=80", "description": "Illustrative conduit offcuts listing. Verify polymer type, cleanliness, and recycler acceptance." }
+  ],
+  "locations": [
+    { "id": "listing-brick-01", "type": "listing", "listing_id": "listing-brick-01", "name": "Vasai Salvaged Bricks", "material": "Bricks", "material_id": "brick", "quantity": 1200, "unit": "pieces", "condition": "Clean, reclaimed; inspection recommended", "location": "Vasai, Maharashtra", "price": 8, "latitude": 19.3919, "longitude": 72.8397, "description": "Illustrative reclaimed brick listing in Vasai." },
+    { "id": "listing-wood-01", "type": "listing", "listing_id": "listing-wood-01", "name": "Virar Timber Recovery", "material": "Wood", "material_id": "wood", "quantity": 340, "unit": "kg", "condition": "Used; verify treatment", "location": "Virar, Maharashtra", "price": 18, "latitude": 19.4559, "longitude": 72.8113, "description": "Illustrative reusable timber board stock." },
+    { "id": "listing-concrete-01", "type": "listing", "listing_id": "listing-concrete-01", "name": "Nalasopara Aggregate Stock", "material": "Concrete", "material_id": "concrete", "quantity": 3.5, "unit": "tonnes", "condition": "Processed sample", "location": "Nalasopara, Maharashtra", "price": 450, "latitude": 19.4147, "longitude": 72.8034, "description": "Illustrative crushed concrete aggregate listing." },
+    { "id": "listing-metal-01", "type": "listing", "listing_id": "listing-metal-01", "name": "Vasai Metal Offcuts", "material": "Metal", "material_id": "metal", "quantity": 85, "unit": "kg", "condition": "Unsorted offcuts", "location": "Vasai, Maharashtra", "price": 28, "latitude": 19.3766, "longitude": 72.8314, "description": "Illustrative mixed steel offcut stock." },
+    { "id": "listing-plastic-01", "type": "listing", "listing_id": "listing-plastic-01", "name": "Virar Plastic Conduit Stock", "material": "Plastic", "material_id": "plastic", "quantity": 60, "unit": "kg", "condition": "Sorted sample", "location": "Virar, Maharashtra", "price": 14, "latitude": 19.4691, "longitude": 72.7944, "description": "Illustrative clean conduit offcut listing." },
+    { "id": "facility-concrete-01", "type": "facility", "name": "Vasai East Concrete Recovery Demo", "material": "Concrete", "material_id": "concrete", "quantity": null, "unit": "", "condition": "Facility assessment required", "location": "Vasai East, Maharashtra", "latitude": 19.4078, "longitude": 72.8557, "description": "Illustrative concrete sorting and processing facility. Not a verified operating site." },
+    { "id": "facility-metal-01", "type": "facility", "name": "Virar Scrap Processing Demo", "material": "Metal", "material_id": "metal", "quantity": null, "unit": "", "condition": "Segregation required", "location": "Virar, Maharashtra", "latitude": 19.4610, "longitude": 72.8321, "description": "Illustrative metal recovery facility. Not a verified operating site." },
+    { "id": "facility-mixed-01", "type": "facility", "name": "Nalasopara Material Recovery Demo", "material": "Mixed waste", "material_id": "mixed", "quantity": null, "unit": "", "condition": "Manual sorting", "location": "Nalasopara, Maharashtra", "latitude": 19.4290, "longitude": 72.7812, "description": "Illustrative mixed construction waste processing resource." },
+    { "id": "site-renovation-01", "type": "site", "name": "Vasai Renovation Sample", "material": "Brick, Wood", "material_id": "mixed", "quantity": 12, "unit": "tonnes", "condition": "Mixed; inspection recommended", "location": "Vasai West, Maharashtra", "latitude": 19.3830, "longitude": 72.8135, "description": "Illustrative renovation waste generation site." },
+    { "id": "site-demolition-01", "type": "site", "name": "Virar Demolition Sample", "material": "Concrete, Brick", "material_id": "concrete", "quantity": 18, "unit": "tonnes", "condition": "Mixed rubble", "location": "Virar East, Maharashtra", "latitude": 19.4465, "longitude": 72.8444, "description": "Illustrative demolition waste generation site." }
+  ]
+}
