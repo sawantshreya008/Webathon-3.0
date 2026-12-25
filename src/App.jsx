@@ -3,7 +3,7 @@ import {
   ArrowDownToLine, ArrowLeftRight, ArrowRight, BadgeCheck, BarChart3, Bookmark, Building2, Check,
   ChevronRight, CircleHelp, ClipboardList, Compass, Factory, FileImage,
   Filter, HardHat, Home, Leaf, MapPin, Menu, Plus, Recycle, Search, ShieldCheck,
-  ShoppingBag, Sparkles, Store, Upload, UserRound, X
+  ShoppingBag, Store, Upload, UserRound, X
 } from "lucide-react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
@@ -73,6 +73,30 @@ function isNavigationActive(to, pathname, search) {
   if (targetSearch) return search === `?${targetSearch}`;
   if (targetPath === "/marketplace") return search === "";
   return true;
+}
+
+function currentPageName(pathname, search, role) {
+  if (pathname === "/") return "Home";
+  if (pathname === "/dashboard") return role === "buyer" ? "Buyer Dashboard" : "Seller Dashboard";
+  if (pathname === "/marketplace") {
+    const params = new URLSearchParams(search);
+    if (role === "seller" && params.get("view") === "enquiries") return "Buyer Enquiries";
+    if (role === "seller" && params.has("create")) return "Add Material Listing";
+    return role === "buyer" ? "Explore Marketplace" : "My Listings";
+  }
+  if (pathname.startsWith("/marketplace/")) return "Material details";
+  if (pathname === "/saved") return "Saved Materials";
+  if (pathname === "/enquiries") return "My Enquiries";
+  if (pathname === "/analysis") return "Analyse Waste";
+  if (pathname.startsWith("/analysis/")) return "Sample analysis";
+  if (pathname === "/quantification") return "Quantification";
+  if (pathname.startsWith("/condition/")) return "Confirm material condition";
+  if (pathname === "/recommendations") return "Recommendations";
+  if (pathname === "/map") return "Nearby Resources";
+  if (pathname === "/matches") return "Material Match";
+  if (pathname === "/impact") return "Impact Report";
+  if (pathname === "/about") return "How it works";
+  return "Page not found";
 }
 
 const originalText = new WeakMap();
@@ -167,6 +191,10 @@ function App() {
       "content",
       translateText("BuildCycle helps construction teams explore sample material recovery and reuse.", language)
     );
+    document.querySelector('meta[name="theme-color"]')?.setAttribute(
+      "content",
+      getComputedStyle(document.documentElement).getPropertyValue("--primary").trim()
+    );
     localizeNode(document.body, language);
     const observer = new MutationObserver((mutations) => {
       mutations.forEach((mutation) => {
@@ -205,7 +233,6 @@ function App() {
           <span className="brand-icon"><Recycle size={21} /></span>
           <span>Build<span>Cycle</span><small>MATERIALS, REIMAGINED</small></span>
         </Link>
-        <div className="side-label">WORKSPACE</div>
         <nav className="side-nav">
           {navigation.map(({ to, label, icon: Icon, end }) => (
             <NavLink key={to} to={to} end={end} onClick={() => setMobileOpen(false)} className={() => `nav-link ${isNavigationActive(to, location.pathname, location.search) ? "active" : ""}`}>
@@ -214,7 +241,6 @@ function App() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <div className="sidebar-card"><div className="tiny-leaf"><Leaf size={16} /></div><strong>Build circularity</strong><p>Every recovered material is a resource waiting for its next project.</p><Link to="/about">Explore the process <ArrowRight size={13} /></Link></div>
           <div className="profile"><div className="avatar">BC</div><div><strong>Prototype workspace</strong><small>Demo environment</small></div><span className="status-dot" /></div>
         </div>
       </aside>
@@ -222,7 +248,7 @@ function App() {
       <div className="main-area">
         <header className="topbar">
           <button className="mobile-menu icon-button" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={20} /></button>
-          <div className="crumb"><span>BuildCycle</span><ChevronRight size={14} /><strong>Prototype</strong></div>
+          <div className="crumb"><span>BuildCycle</span><ChevronRight size={14} /><strong>{currentPageName(location.pathname, location.search, role)}</strong></div>
           <div className="top-actions"><span className={`role-mode-pill ${role}`}><span />{role === "buyer" ? "BUYER MODE" : "SELLER MODE"}</span><button className="role-switch" onClick={switchRole}><ArrowLeftRight size={13} /> Switch role</button><select className="language-select" aria-label={language === "hi" ? "भाषा" : language === "mr" ? "भाषा" : "Language"} value={language} onChange={(event) => setLanguage(event.target.value)}><option value="en">English</option><option value="hi">हिंदी</option><option value="mr">मराठी</option></select><span className="demo-pill"><span /> DEMO DATA</span><div className="top-avatar">BC</div></div>
         </header>
         <main className="page-content">
@@ -251,8 +277,8 @@ function App() {
   );
 }
 
-function PageTitle({ eyebrow, title, description, action }) {
-  return <div className="page-title"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1>{description && <p>{description}</p>}</div>{action}</div>;
+function PageTitle({ title, description, action }) {
+  return <div className="page-title"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{action}</div>;
 }
 
 function Loading() { return <div className="state-card"><span className="spinner" />Loading sample data…</div>; }
@@ -262,34 +288,34 @@ function DataState({ state, children }) { if (state.loading) return <Loading />;
 function HomePage({ role, roleChosen, onRoleChange }) {
   const navigate = useNavigate();
   const features = role === "buyer" ? [
-    { icon: ShoppingBag, title: "Explore the marketplace", text: "Browse available reclaimed and surplus construction materials.", to: "/marketplace" },
-    { icon: BadgeCheck, title: "Find matching materials", text: "Compare sample materials with your project requirements.", to: "/matches" },
-    { icon: MapPin, title: "Nearby resources", text: "Discover material listings and recycling resources on the map.", to: "/map" },
-    { icon: Bookmark, title: "Saved materials", text: "Return to listings you saved for later review.", to: "/saved" }
+    { title: "Explore the marketplace", text: "Browse available reclaimed and surplus construction materials.", to: "/marketplace" },
+    { title: "Find matching materials", text: "Compare sample materials with your project requirements.", to: "/matches" },
+    { title: "Nearby resources", text: "Discover material listings and recycling resources on the map.", to: "/map" },
+    { title: "Saved materials", text: "Return to listings you saved for later review.", to: "/saved" }
   ] : [
-    { icon: Sparkles, title: "Analyse construction waste", text: "Review a sample scan and its illustrative material detections.", to: "/analysis" },
-    { icon: BarChart3, title: "Quantify materials", text: "Review and update quantities associated with an assessment.", to: "/quantification" },
-    { icon: Leaf, title: "Review recovery recommendations", text: "Explore preliminary reuse and recycling routes.", to: "/recommendations" },
-    { icon: Store, title: "Manage material listings", text: "Publish recovered materials and respond to buyer enquiries.", to: "/marketplace" }
+    { title: "Analyse construction waste", text: "Review a sample scan and its illustrative material detections.", to: "/analysis" },
+    { title: "Quantify materials", text: "Review and update quantities associated with an assessment.", to: "/quantification" },
+    { title: "Review recovery recommendations", text: "Explore preliminary reuse and recycling routes.", to: "/recommendations" },
+    { title: "Manage material listings", text: "Publish recovered materials and respond to buyer enquiries.", to: "/marketplace" }
   ];
   return <>
     <section className="hero">
-      <div className="hero-copy"><div className="hero-kicker"><span className="kicker-line" /> {role === "buyer" ? "BUYER WORKSPACE" : "SELLER WORKSPACE"}</div><h1>{role === "buyer" ? <>Find materials for a more <em>circular build.</em></> : <>Turn site waste into <em>reusable resources.</em></>}</h1><p>{role === "buyer" ? "Explore available construction materials, compare listings, and find resources suited to your next project." : "Analyse sample waste, record material quantities, and create listings for recovered resources."}</p><div className="hero-actions"><button className="button button-primary" onClick={() => navigate(role === "buyer" ? "/marketplace" : "/dashboard")}>{role === "buyer" ? "Browse materials" : "Open seller dashboard"} <ArrowRight size={16} /></button><button className="button button-secondary" onClick={() => navigate(role === "buyer" ? "/matches" : "/analysis")}>{role === "buyer" ? "Find a match" : "Analyse waste"} <Sparkles size={16} /></button></div><div className="hero-proof"><span><Check size={14} /> Predefined scenarios</span><span><Check size={14} /> Clearly marked demo data</span></div></div>
-      <div className="hero-art"><div className="art-image" /><div className="art-shade" /><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="art-caption"><span className="caption-mark"><Recycle size={18} /></span><div><strong>Materials in motion</strong><small>Recover · Reuse · Rebuild</small></div><span className="caption-arrow"><ArrowRight size={16} /></span></div><div className="floating-note"><span className="float-icon"><Leaf size={16} /></span><div><small>DESIGNED FOR</small><strong>Circular construction</strong></div></div></div>
+      <div className="hero-copy"><h1>{role === "buyer" ? <>Find materials for a more <em>circular build.</em></> : <>Turn site waste into <em>reusable resources.</em></>}</h1><p>{role === "buyer" ? "Explore available construction materials, compare listings, and find resources suited to your next project." : "Analyse sample waste, record material quantities, and create listings for recovered resources."}</p><div className="hero-actions"><button className="button button-primary" onClick={() => navigate(role === "buyer" ? "/marketplace" : "/dashboard")}>{role === "buyer" ? "Browse materials" : "Open seller dashboard"} <ArrowRight size={16} /></button><button className="button button-secondary" onClick={() => navigate(role === "buyer" ? "/matches" : "/analysis")}>{role === "buyer" ? "Find a match" : "Analyse waste"}</button></div><div className="hero-proof"><span><Check size={14} /> Predefined scenarios</span><span><Check size={14} /> Clearly marked demo data</span></div></div>
+      <div className="hero-art"><div className="art-image" /></div>
     </section>
     {!roleChosen && <section className="role-choice">
       <div className="section-heading"><div><div className="eyebrow">CHOOSE YOUR WORKSPACE</div><h2>How would you like to use BuildCycle?</h2></div><span className={`role-mode-pill ${role}`}>{role === "buyer" ? "BUYER MODE" : "SELLER MODE"}</span></div>
       <div className="role-choice-grid">
         <button className={`role-choice-card ${role === "buyer" ? "selected" : ""}`} onClick={() => { onRoleChange("buyer"); navigate("/marketplace"); }}>
-          <span className="role-choice-icon"><ShoppingBag size={20} /></span><span className="role-choice-copy"><strong>Buyer – Find Reusable Materials</strong><small>Explore available construction materials, compare listings and connect with sellers.</small></span><ArrowRight size={16} />
+          <span className="role-choice-copy"><strong>Buyer – Find Reusable Materials</strong><small>Explore available construction materials, compare listings and connect with sellers.</small></span><ArrowRight size={16} />
         </button>
         <button className={`role-choice-card ${role === "seller" ? "selected" : ""}`} onClick={() => { onRoleChange("seller"); navigate("/marketplace"); }}>
-          <span className="role-choice-icon"><Store size={20} /></span><span className="role-choice-copy"><strong>Seller – List Your Materials</strong><small>Add reusable construction materials, manage listings and respond to buyer enquiries.</small></span><ArrowRight size={16} />
+          <span className="role-choice-copy"><strong>Seller – List Your Materials</strong><small>Add reusable construction materials, manage listings and respond to buyer enquiries.</small></span><ArrowRight size={16} />
         </button>
       </div>
     </section>}
     <div className="section-heading"><div><div className="eyebrow">THE PLATFORM</div><h2>One journey, more value from materials.</h2></div><Link className="text-link" to="/about">How it works <ArrowRight size={14} /></Link></div>
-    <section className="feature-grid">{features.map(({ icon: Icon, title, text, to }, index) => <Link className="feature-card" key={title} to={to}><span className="feature-icon"><Icon size={19} /></span><span className="feature-num">0{index + 1}</span><h3>{title}</h3><p>{text}</p><span className="feature-link">Explore <ArrowRight size={13} /></span></Link>)}</section>
+    <section className="feature-grid">{features.map(({ title, text, to }) => <Link className="feature-card" key={title} to={to}><h3>{title}</h3><p>{text}</p><span className="feature-link">Explore <ArrowRight size={13} /></span></Link>)}</section>
     <div className="disclaimer"><ShieldCheck size={16} /><span><strong>Prototype, not a live service.</strong> Sample images, quantities, confidence scores, listings, and recommendations are for product evaluation only. No AI inference is performed.</span></div>
   </>;
 }
@@ -353,16 +379,14 @@ function SellerDashboard() {
     return <>
       <PageTitle eyebrow="SELLER WORKSPACE" title="Seller Dashboard" description="Track your listings and buyer activity, and continue the assessment-to-listing workflow." action={<Link className="button button-primary" to="/analysis"><FileImage size={15} /> Analyse waste</Link>} />
       <div className="stats-grid">
-        <Metric icon={Store} label="My listings" value={ownListings.length} detail="Seller-created shared records" />
-        <Metric icon={ShoppingBag} label="Available listings" value={availableListings.length} detail="Available or limited" />
-        <Metric icon={UserRound} label="Received enquiries" value={receivedEnquiries.length} detail="For your listings" />
-        <Metric icon={ClipboardList} label="Pending responses" value={pendingResponses.length} detail="Enquiries awaiting a reply" />
-        <Metric icon={FileImage} label="Waste assessments" value={dashboard.total_sample_analyses} detail="Saved prototype assessments" />
-        <Metric icon={Recycle} label="Reusable material records" value={reusableMaterialRecords} detail="Marked reusable in saved assessments" />
+        <Metric label="My listings" value={ownListings.length} detail="Seller-created shared records" />
+        <Metric label="Available listings" value={availableListings.length} detail="Available or limited" />
+        <Metric label="Received / pending enquiries" value={`${receivedEnquiries.length} / ${pendingResponses.length}`} detail="Total received / awaiting a reply" />
+        <Metric label="Assessments / reusable records" value={`${dashboard.total_sample_analyses} / ${reusableMaterialRecords}`} detail="Saved assessments / records marked reusable" />
       </div>
       <div className="dashboard-columns">
         <section className="panel"><div className="panel-heading"><div><h2>Recent waste assessments</h2><p>Continue reviewing saved material records.</p></div><Link className="text-link" to="/analysis">Analyse waste <ArrowRight size={13} /></Link></div>
-          {dashboard.recent_analyses.length ? <div className="recent-list">{dashboard.recent_analyses.map(({ assessment_id, sample, material_count, status }) => <Link to={`/analysis/${sample.id}?assessmentId=${assessment_id}`} className="recent-item" key={assessment_id}><img src={sample.image} alt="" /><span className="recent-name"><strong>{sample.name}</strong><small>{sample.location} · {material_count} material types · {status}</small></span><span className="sample-label">{assessment_id}</span><ChevronRight size={15} /></Link>)}</div> : <div className="dashboard-empty"><span>No saved waste assessments yet.</span><Link className="text-link" to="/analysis">Start an analysis <ArrowRight size={13} /></Link></div>}
+          {dashboard.recent_analyses.length ? <div className="recent-list">{dashboard.recent_analyses.map(({ assessment_id, sample, material_count, status }) => <Link to={`/analysis/${sample.id}?assessmentId=${assessment_id}`} className="recent-item" key={assessment_id}><img src={sample.image} alt="" /><span className="recent-name"><strong>{sample.name}</strong><small>{sample.location} · {material_count} material types · {status}</small></span><ChevronRight size={15} /></Link>)}</div> : <div className="dashboard-empty"><span>No saved waste assessments yet.</span><Link className="text-link" to="/analysis">Start an analysis <ArrowRight size={13} /></Link></div>}
         </section>
         <section className="panel quick-panel"><div className="eyebrow">SELLER WORKFLOW</div><h2>Analyse, record, list.</h2><p>Continue with the existing assessment and marketplace tools.</p><div className="quick-access-grid">
           {[["/analysis","Analyse Waste",FileImage],["/quantification","Quantification",ClipboardList],["/recommendations","Recommendations",Leaf],["/marketplace","My Listings",Store],["/marketplace?create=1","Add Material Listing",Plus],["/marketplace?view=enquiries","Buyer Enquiries",UserRound],["/impact","Impact Report",BarChart3],["/map","Map & Resources",MapPin]].map(([to,label,Icon]) => <Link className="quick-link" to={to} key={to}><span><Icon size={16} /></span>{label}<ArrowRight size={14} /></Link>)}
@@ -372,8 +396,8 @@ function SellerDashboard() {
   }}</DataState>;
 }
 
-function Metric({ icon: Icon, label, value, detail }) {
-  return <article className="metric-card"><div className="metric-top"><span className="metric-icon"><Icon size={17} /></span><span className="metric-period">SAMPLE</span></div><div className="metric-value">{value}</div><div className="metric-label">{label}</div><div className="metric-detail">{detail}</div></article>;
+function Metric({ label, value, detail }) {
+  return <article className="metric-card"><div className="metric-value">{value}</div><div className="metric-label">{label}</div><div className="metric-detail">{detail}</div></article>;
 }
 function ScaleIcon(props) { return <Building2 {...props} />; }
 
@@ -469,10 +493,10 @@ function AnalysisPage() {
   return <DataState state={state}>{(samples) => <>
     <PageTitle eyebrow="WASTE ANALYSIS" title="Explore a sample scan" description="Choose a predefined site image to see its fixed sample result, or preview your own image in demo mode." />
     <div className="analysis-layout">
-      <section className="panel sample-picker"><div className="panel-heading"><div><h2>1. Choose a sample image</h2><p>Each image is paired with its own predefined analysis.</p></div><span className="step-count">01</span></div><div className="sample-grid">{samples.map((sample) => <button key={sample.id} className={`sample-card ${selectedDemo === sample.id ? "selected" : ""}`} onClick={() => setSelectedDemo(sample.id)}><div className="sample-photo"><img src={sample.image} alt={sample.name} /><span className="photo-tag">DEMO PHOTO</span><span className="selection-check"><Check size={13} /></span></div><span className="sample-card-copy"><strong>{sample.name}</strong><small>{sample.description}</small><span><MapPin size={12} />{sample.location}</span></span></button>)}</div><button className="button button-primary analyze-button" onClick={openSample}><Sparkles size={15} /> Analyze with AI <ArrowRight size={16} /></button></section>
+      <section className="panel sample-picker"><div className="panel-heading"><div><h2>1. Choose a sample image</h2><p>Each image is paired with its own predefined analysis.</p></div><span className="step-count">01</span></div><div className="sample-grid">{samples.map((sample) => <button key={sample.id} className={`sample-card ${selectedDemo === sample.id ? "selected" : ""}`} onClick={() => setSelectedDemo(sample.id)}><div className="sample-photo"><img src={sample.image} alt={sample.name} /><span className="photo-tag">DEMO PHOTO</span><span className="selection-check"><Check size={13} /></span></div><span className="sample-card-copy"><strong>{sample.name}</strong><small>{sample.description}</small><span><MapPin size={12} />{sample.location}</span></span></button>)}</div><button className="button button-primary analyze-button" onClick={openSample}>Analyze with AI <ArrowRight size={16} /></button></section>
       <section className="panel upload-panel"><div className="panel-heading"><div><h2>2. Preview your own image</h2><p>Upload is validated locally and by the demo API.</p></div><span className="step-count">02</span></div><label className={`drop-zone ${preview ? "has-preview" : ""}`}><input type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" onChange={chooseFile} /><span className="drop-copy"><span className="drop-icon"><Upload size={19} /></span><strong>Choose a site image</strong><small>JPG or PNG · up to 10 MB</small></span>{preview && <img className="upload-preview" src={preview} alt="Your selected image preview" />}</label>{file && <div className="file-line"><FileImage size={14} /><span>{file.name} · {(file.size / 1024 / 1024).toFixed(2)} MB</span><button aria-label="Remove image" onClick={() => { setFile(null); setPreview(""); setUploadMessage(""); }}> <X size={14} /></button></div>}<div className="demo-select"><label htmlFor="demo-result">Demo result to explore</label><select id="demo-result" value={selectedDemo} onChange={(event) => setSelectedDemo(event.target.value)}>{samples.map((sample) => <option value={sample.id} key={sample.id}>{sample.name}</option>)}</select></div><button className="button button-outline upload-action" disabled={!file || uploading} onClick={submitUpload}>{uploading ? "Validating image…" : "Continue with demo analysis"} <ArrowRight size={15} /></button>{uploadError && <p className="inline-error">{uploadError}</p>}      {uploadMessage && <div className="inline-success"><Check size={15} /><span>{uploadMessage} <button className="inline-link-button" onClick={openUploadedSample}>View selected sample results</button></span></div>}<div className="small-notice"><ShieldCheck size={15} /><span>Important: your photo is not analyzed by AI. The result page shows the fixed sample result you select, not a prediction about your uploaded image.</span></div></section>
     </div>
-    <div className="disclaimer"><Sparkles size={16} /><span><strong>Future AI feature.</strong> Real image detection and annotated outputs are planned; this evaluation prototype uses stable sample JSON records only.</span></div>
+    <div className="disclaimer"><CircleHelp size={16} /><span><strong>Future AI feature.</strong> Real image detection and annotated outputs are planned; this evaluation prototype uses stable sample JSON records only.</span></div>
   </>}</DataState>;
 }
 
@@ -519,8 +543,8 @@ function AnalysisResultPage() {
 
   return <DataState state={state}>{(result) => <>
     <div className="breadcrumbs"><Link to="/analysis">Waste analysis</Link><ChevronRight size={13} /><span>{result.sample?.name}</span></div>
-    <PageTitle eyebrow="ANALYSIS RESULTS" title={result.sample?.name || "Sample analysis"} description={result.sample?.description} action={<div className="page-actions"><button className="button button-outline" disabled={analysisRunning} onClick={() => runAnalysis(result.materials.length)}><Sparkles size={15} />{analysisRunning ? "Analyzing…" : "Analyze with AI"}</button><Link className="button button-primary" to={`/quantification?assessmentId=${result.assessment_id}`}>Continue to Quantification <ArrowRight size={14} /></Link></div>} />
-    <div className="result-banner yolo-demo-banner"><Sparkles size={17} /><div><strong>Simulated YOLO Detection – Demo Only</strong><span>Results are predefined illustrative visualizations and are not generated by a real ML model.</span></div><span className="yolo-status">{analysisRunning ? `SCANNING ${scanProgress}%` : visibleBoxes > 0 ? "DETECTION COMPLETE" : "READY"}</span></div>
+    <PageTitle eyebrow="ANALYSIS RESULTS" title={result.sample?.name || "Sample analysis"} description={result.sample?.description} action={<div className="page-actions"><button className="button button-outline" disabled={analysisRunning} onClick={() => runAnalysis(result.materials.length)}>{analysisRunning ? "Analyzing…" : "Analyze with AI"}</button><Link className="button button-primary" to={`/quantification?assessmentId=${result.assessment_id}`}>Continue to Quantification <ArrowRight size={14} /></Link></div>} />
+    <div className="result-banner yolo-demo-banner"><div><strong>Simulated YOLO Detection – Demo Only</strong><span>Results are predefined illustrative visualizations and are not generated by a real ML model.</span></div><span className="yolo-status">{analysisRunning ? `SCANNING ${scanProgress}%` : visibleBoxes > 0 ? "DETECTION COMPLETE" : "READY"}</span></div>
     <div className="result-layout">
       <div className="panel original-image">
         <div className="panel-heading">
@@ -556,7 +580,7 @@ function AnalysisResultPage() {
         <div className="detection-list">{result.materials.map((material) => <div className="detection-row" key={material.material_id}>
           <span className={`material-dot dot-${material.material_id}`} />
           <div className="detection-main"><strong>{material.name}</strong><small>{material.count} sample objects</small></div>
-          <div className="confidence-cell"><strong>{visibleBoxes > 0 ? `${material.confidence}%` : "—"}</strong><div className="mini-bar"><span style={{ width: `${visibleBoxes > 0 ? material.confidence : 0}%` }} /></div><small>illustrative confidence</small></div>
+          {visibleBoxes > 0 && <div className="confidence-cell"><strong>{material.confidence}%</strong><div className="mini-bar"><span style={{ width: `${material.confidence}%` }} /></div><small>illustrative confidence</small></div>}
         </div>)}</div>
         <div className="count-explainer"><CircleHelp size={15} /><span>Object counts describe predefined sample detections only. Counts are not measurements of weight, volume, or material quality.</span></div>
       </section></div>
@@ -590,7 +614,7 @@ function QuantificationPage() {
   }
   return <DataState state={state}>{() => <>
     <PageTitle eyebrow="MATERIAL RECORDS" title="Material quantification" description="Enter measured quantities separately from detected object counts." action={<div className="page-actions"><button className="button button-outline" onClick={() => { setMaterials(state.data.materials.map((item) => ({ ...item, changed: false }))); setReportStatus(""); }}><ArrowDownToLine size={15} /> Reset values</button><button className="button button-primary" onClick={updateReport} disabled={!materials}>Save Quantities</button></div>} />
-    <div className="assessment-context"><span>ASSESSMENT</span><strong>{state.data.sample?.name}</strong><small>{state.data.assessment_id}</small><span className="workflow-status">{state.data.status}</span></div>
+    <div className="assessment-context"><span>ASSESSMENT</span><strong>{state.data.sample?.name}</strong><span className="workflow-status">{state.data.status}</span></div>
     <div className="quant-note"><ShieldCheck size={17} /><span><strong>Sample values are not measured weights.</strong> The table uses predefined quantities. Adjust them to explore the workflow; values you edit are marked as manual entry.</span></div>
     {reportStatus && <div className="inline-success"><Check size={15} />{reportStatus}</div>}
     <section className="panel result-table-panel"><div className="panel-heading"><div><h2>{state.data.sample?.name} — material record</h2><p>Quantities can use kg, tonnes, cubic metres, or pieces.</p></div><span className="sample-label">ASSESSMENT RECORD</span></div>{materials && <MaterialTable materials={materials} editable onChange={update} />}</section>
@@ -625,8 +649,8 @@ function ConditionPage() {
   }
 
   return <DataState state={state}>{(record) => <>
-    <PageTitle eyebrow="CONDITION ASSESSMENT" title="Confirm material condition" description="User-confirmed condition information for this assessment." action={<span className="sample-label large">{record.assessment_id}</span>} />
-    <div className="assessment-context"><span>ASSESSMENT</span><strong>{record.sample?.name}</strong><small>{record.assessment_id}</small><span className="workflow-status">{record.status}</span></div>
+    <PageTitle eyebrow="CONDITION ASSESSMENT" title="Confirm material condition" description="User-confirmed condition information for this assessment." />
+    <div className="assessment-context"><span>ASSESSMENT</span><strong>{record.sample?.name}</strong><span className="workflow-status">{record.status}</span></div>
     <section className="panel condition-assessment-panel">
       <div className="panel-heading"><div><h2>Material condition records</h2><p>These selections are not damage detections.</p></div><span className="detected-count">{materials?.length || 0} materials</span></div>
       <div className="condition-list">{materials?.map((item, index) => <article className="condition-row" key={item.material_id}>
@@ -649,12 +673,11 @@ function RecommendationsPage() {
     : api.assessments().then((items) => items[0]
       ? api.recommendations(items[0].assessment_id)
       : api.openAssessment("sample-mixed-renovation").then((record) => api.recommendations(record.assessment_id))), [assessmentId]);
-  const icons = [Building2, Factory, Leaf, Recycle, HardHat, Compass];
   const assessmentState = useApi(() => assessmentId ? api.assessment(assessmentId) : api.assessments().then((items) => items[0] || api.openAssessment("sample-mixed-renovation")), [assessmentId]);
   return <DataState state={state}>{(items) => <>
     <PageTitle eyebrow="CIRCULAR ROUTES" title="Reuse & recycling recommendations" description="Preliminary educational ideas for possible material pathways—not professional certification." />
-    <DataState state={assessmentState}>{(record) => <div className="assessment-context"><span>ASSESSMENT</span><strong>{record.sample?.name}</strong><small>{record.assessment_id}</small><span className="workflow-status">{record.status}</span></div>}</DataState>
-    <div className="recommend-grid">{items.map((item, index) => { const Icon = icons[index % icons.length]; const createParams = new URLSearchParams({ assessmentId: item.assessment_id || assessmentId || "", materialId: item.material_id, material: item.material, quantity: item.quantity ?? "", unit: item.unit ?? "pieces", condition: item.condition || "Requires Inspection", create: "1" }); return <article className="recommend-card" key={item.material_id}><div className="recommend-top"><span className={`recommend-icon rec-${item.material_id}`}><Icon size={19} /></span><span className="preliminary">PRELIMINARY</span></div><div className="eyebrow">{item.material} · {item.quantity ?? "—"} {item.unit}</div><h2>{item.route}</h2><p>{item.explanation}</p><div className="quality-note"><ShieldCheck size={15} /><span><strong>Condition: {item.condition}</strong>{item.note}</span></div><Link className="text-link" to={`/marketplace?${createParams.toString()}`}>Create reusable listing <ArrowRight size={13} /></Link></article>; })}</div>
+    <DataState state={assessmentState}>{(record) => <div className="assessment-context"><span>ASSESSMENT</span><strong>{record.sample?.name}</strong><span className="workflow-status">{record.status}</span></div>}</DataState>
+    <div className="table-scroll recommendations-table"><table className="data-table"><thead><tr><th>Material</th><th>Recommendations</th><th>Description</th><th>Condition</th><th>Create reusable listing</th></tr></thead><tbody>{items.map((item) => { const createParams = new URLSearchParams({ assessmentId: item.assessment_id || assessmentId || "", materialId: item.material_id, material: item.material, quantity: item.quantity ?? "", unit: item.unit ?? "pieces", condition: item.condition || "Requires Inspection", create: "1" }); const conditionTone = item.condition === "Good / Reusable" ? "ready" : ["Damaged", "Contaminated", "Requires Inspection"].includes(item.condition) ? "needs-review" : "neutral"; return <tr key={item.material_id}><td className="recommendation-material"><strong>{item.material}</strong><small className="table-secondary-text">{item.quantity ?? "—"} {item.unit}</small></td><td><span className="recommendation-route">{item.route}</span></td><td className="recommendation-description">{item.explanation}</td><td><span className={`recommendation-condition ${conditionTone}`}>{item.condition}</span><small className="table-secondary-text recommendation-condition-note">{item.note}</small></td><td><Link className="button button-secondary recommendation-action" to={`/marketplace?${createParams.toString()}`}>Create reusable listing <ArrowRight size={13} /></Link></td></tr>; })}</tbody></table></div>
     <div className="disclaimer"><ShieldCheck size={16} /><span><strong>Not a professional assessment.</strong> Suitability depends on material composition, contamination, condition, applicable regulations, and receiving-facility criteria. Confirm with qualified professionals.</span></div>
   </>}</DataState>;
 }
@@ -752,7 +775,7 @@ function MarketplacePage({ role }) {
     const filtered = roleListings.filter((item) => (category === "All materials" || item.material === category) && (location === "All locations" || item.location === location) && `${item.material} ${item.condition} ${item.location}`.toLowerCase().includes(query.toLowerCase()));
     return <>
       <PageTitle eyebrow={viewEnquiries ? "SELLER WORKSPACE" : role === "seller" ? "SELLER WORKSPACE" : "CIRCULAR MARKETPLACE"} title={viewEnquiries ? "Buyer Enquiries" : role === "seller" ? "My Listings" : "Materials looking for a next use."} description={viewEnquiries ? "Review and respond to enquiries for your seller-created listings." : role === "seller" ? "Manage your listings or add reusable material recovered from an assessment." : "Browse available reclaimed and surplus materials, compare listings and contact sellers."} action={role === "seller" && !viewEnquiries ? <button className="button button-primary" onClick={() => { setEditingListingId(""); setShowCreate((current) => !current); }}><Plus size={14} /> Add material</button> : null} />
-      {role === "buyer" ? <div className="market-role-links"><Link to="/map"><MapPin size={14} /> Map & nearby resources</Link><Link to="/matches"><Sparkles size={14} /> Material Match</Link></div> : !viewEnquiries && <div className="seller-summary"><span><Store size={15} />{roleListings.length} seller-created demo listings</span><small>Demo role mode only; listings are shared in this prototype and are not account-private.</small></div>}
+      {role === "buyer" ? <div className="market-role-links"><Link to="/map"><MapPin size={14} /> Map & nearby resources</Link><Link to="/matches"><Search size={14} /> Material Match</Link></div> : !viewEnquiries && <div className="seller-summary"><span><Store size={15} />{roleListings.length} seller-created demo listings</span><small>Demo role mode only; listings are shared in this prototype and are not account-private.</small></div>}
       {showCreate && role === "seller" && <form className="panel create-listing-form" onSubmit={createListing}>
         <div className="panel-heading"><div><h2>{editingListingId ? "Edit material listing" : "Create reusable material listing"}</h2><p>Listing updates are shared with the buyer marketplace and map resource</p></div><span className="step-count">{editingListingId ? "EDIT" : "NEW"}</span></div>
         <div className="create-listing-grid">
@@ -836,11 +859,11 @@ function ListingPage({ role }) {
 }
 
 function markerIcon(type) {
-  const colors = { listing: "#3f8f5a", facility: "#3d72a6", site: "#b56b45" };
   const symbols = { listing: "M", facility: "R", site: "C" };
+  const markerClasses = { listing: "marker-listing", facility: "marker-facility", site: "marker-site" };
   return L.divIcon({
     className: "buildcycle-marker",
-    html: `<span style="background:${colors[type]}">${symbols[type]}</span>`,
+    html: `<span class="${markerClasses[type]}">${symbols[type]}</span>`,
     iconSize: [34, 34],
     iconAnchor: [17, 34],
     popupAnchor: [0, -34]
@@ -970,31 +993,38 @@ function MaterialMatchPage() {
   </>;
 }
 
+const impactNumberFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+function formatImpactNumber(value) {
+  if (value == null || value === "") return value ?? "—";
+  const quantity = Number(value);
+  return Number.isFinite(quantity) ? impactNumberFormatter.format(quantity) : value;
+}
+
 function ImpactPage() {
   const assessmentId = currentAssessmentId();
   const state = useApi(() => api.impact(assessmentId), [assessmentId]);
   return <DataState state={state}>{(data) => {
     const maxQuantity = Math.max(...data.material_distribution.map((item) => Number(item.quantity) || 0), 1);
     return <>
-      <PageTitle eyebrow="RECOVERY POTENTIAL" title="Impact Report" description={assessmentId ? `Individual assessment report · ${assessmentId}` : "Overall project dashboard · all saved assessments"} action={<span className="sample-label large">ILLUSTRATIVE DATA</span>} />
+      <PageTitle eyebrow="RECOVERY POTENTIAL" title="Impact Report" description={assessmentId ? "Individual assessment report" : "Overall project dashboard · all saved assessments"} action={<span className="sample-label large">ILLUSTRATIVE DATA</span>} />
       <div className="stats-grid">
-        <Metric icon={Recycle} label="Total sample waste" value={`${data.total_sample_quantity} t/kg`} detail="Mixed sample units" />
-        <Metric icon={Leaf} label="Reusable quantity" value={data.reusable_quantity} detail="Illustrative sample value" />
-        <Metric icon={Factory} label="Recyclable quantity" value={data.recyclable_quantity} detail="Illustrative sample value" />
-        <Metric icon={ShieldCheck} label="Further assessment" value={data.assessment_quantity} detail="Requires confirmation" />
+        <Metric icon={Recycle} label="Total sample waste" value={`${formatImpactNumber(data.total_sample_quantity)} t/kg`} detail="Mixed sample units" />
+        <Metric icon={Leaf} label="Reusable quantity" value={formatImpactNumber(data.reusable_quantity)} detail="Illustrative sample value" />
+        <Metric icon={Factory} label="Recyclable quantity" value={formatImpactNumber(data.recyclable_quantity)} detail="Illustrative sample value" />
+        <Metric icon={ShieldCheck} label="Further assessment" value={formatImpactNumber(data.assessment_quantity)} detail="Requires confirmation" />
       </div>
       <div className="impact-grid">
         <section className="panel impact-chart">
           <div className="panel-heading"><div><h2>Material-wise quantity distribution</h2><p>Values use the units recorded in the source sample</p></div></div>
-          <div className="bar-chart">{data.material_distribution.map((item) => <div className="bar-row" key={item.material}><span>{item.material}</span><div><i style={{ width: `${Math.max(6, Number(item.quantity) / maxQuantity * 100)}%` }} /></div><strong>{item.quantity} {item.unit}</strong></div>)}</div>
+          <div className="bar-chart">{data.material_distribution.map((item) => <div className="bar-row" key={item.material}><span>{item.material}</span><div><i style={{ width: `${Math.max(6, Number(item.quantity) / maxQuantity * 100)}%` }} /></div><strong>{formatImpactNumber(item.quantity)} {item.unit}</strong></div>)}</div>
         </section>
         <section className="panel recovery-chart">
           <div className="panel-heading"><div><h2>Recovery breakdown</h2><p>Illustrative category split</p></div></div>
-          <div className="donut" style={{ "--reuse": `${data.reusable_quantity / Math.max(data.total_sample_quantity, 1) * 100}%`, "--recycle": `${data.recyclable_quantity / Math.max(data.total_sample_quantity, 1) * 100}%` }}><div><strong>{data.total_sample_quantity}</strong><small>sample total</small></div></div>
-          <div className="recovery-legend"><span><i className="reuse-dot" />Reusable <b>{data.reusable_quantity}</b></span><span><i className="recycle-dot" />Recyclable <b>{data.recyclable_quantity}</b></span><span><i className="assessment-dot" />Assessment <b>{data.assessment_quantity}</b></span></div>
+          <div className="donut" style={{ "--reuse": `${data.reusable_quantity / Math.max(data.total_sample_quantity, 1) * 100}%`, "--recycle": `${data.recyclable_quantity / Math.max(data.total_sample_quantity, 1) * 100}%` }}><div><strong>{formatImpactNumber(data.total_sample_quantity)}</strong><small>sample total</small></div></div>
+          <div className="recovery-legend"><span><i className="reuse-dot" />Reusable <b>{formatImpactNumber(data.reusable_quantity)}</b></span><span><i className="recycle-dot" />Recyclable <b>{formatImpactNumber(data.recyclable_quantity)}</b></span><span><i className="assessment-dot" />Assessment <b>{formatImpactNumber(data.assessment_quantity)}</b></span></div>
         </section>
       </div>
-      {data.condition_distribution?.length > 0 && <section className="panel condition-report"><div className="panel-heading"><div><h2>Condition-wise distribution</h2><p>Based on saved user-confirmed assessment conditions</p></div></div><div className="condition-chips">{data.condition_distribution.map((item) => <span key={item.condition}><strong>{item.condition}</strong>{item.quantity} recorded units</span>)}</div></section>}
+      {data.condition_distribution?.length > 0 && <section className="panel condition-report"><div className="panel-heading"><div><h2>Condition-wise distribution</h2><p>Based on saved user-confirmed assessment conditions</p></div></div><div className="condition-chips">{data.condition_distribution.map((item) => <span key={item.condition}><strong>{item.condition}</strong>{formatImpactNumber(item.quantity)} recorded units</span>)}</div></section>}
       <div className="impact-summary"><Leaf size={18} /><div><strong>Illustrative recovery summary</strong><p>The sample record indicates that potentially reusable and recyclable material routes may be explored. This report does not calculate real environmental savings or verified carbon impact.</p></div></div>
       <div className="disclaimer"><CircleHelp size={16} /><span>Environmental claims are not calculated. Quantities are demo estimates from existing analysis records, and recovery suitability depends on professional assessment and local requirements.</span></div>
     </>;
@@ -1011,7 +1041,7 @@ function AboutPage() {
   ];
   return <>
     <PageTitle eyebrow="ABOUT BUILDCYCLE" title="A practical path from debris to resource." description="BuildCycle is a proposed digital workflow for construction and demolition material recovery." />
-    <section className="about-hero"><span className="about-mark"><Recycle size={24} /></span><div><div className="eyebrow">THE OPPORTUNITY</div><h2>Keep useful materials in circulation.</h2><p>Construction and demolition work produces diverse materials. BuildCycle sketches how teams might identify streams, record quantities, explore safe reuse pathways, and discover potential material matches in one place.</p></div><span className="about-illustration"><Building2 size={54} /><Recycle size={35} /></span></section>
+    <section className="about-hero"><div><div className="eyebrow">THE OPPORTUNITY</div><h2>Keep useful materials in circulation.</h2><p>Construction and demolition work produces diverse materials. BuildCycle sketches how teams might identify streams, record quantities, explore safe reuse pathways, and discover potential material matches in one place.</p></div></section>
     <div className="section-heading"><div><div className="eyebrow">HOW IT WORKS</div><h2>From site image to circular opportunity.</h2></div></div>
     <section className="workflow">{steps.map(([number, title, text], index) => <article className="workflow-step" key={number}><span className={`workflow-number ${index === 1 ? "planned" : ""}`}>{number}</span><div><h3>{title}{index === 1 && <> <span className="planned-tag">PLANNED</span></>}</h3><p>{text}</p></div>{index < steps.length - 1 && <span className="workflow-line" />}</article>)}</section>
     <div className="about-status"><span className="status-indicator" /><div><strong>Current stage: interactive evaluation prototype</strong><p>Frontend journeys, fixed JSON sample records, quantity editing, educational recommendations, listing search, and simulated enquiries are available. Machine learning, authentication, user history, live inventory, payments, and logistics are not implemented.</p></div></div>
