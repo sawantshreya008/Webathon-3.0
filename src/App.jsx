@@ -9,6 +9,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, usePa
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import L from "leaflet";
 import { api } from "./services/api.js";
+import { getInitialLanguage, translateText } from "./i18n.js";
 
 const homeNavigation = { to: "/", label: "Home", icon: Home, end: true };
 const buyerNavigation = [
@@ -74,6 +75,59 @@ function isNavigationActive(to, pathname, search) {
   return true;
 }
 
+const originalText = new WeakMap();
+const localizedText = new WeakMap();
+const originalAttributes = new WeakMap();
+const localizedAttributes = new WeakMap();
+
+function localizeTextNode(node, language) {
+  if (node.parentElement?.closest("script, style, textarea, .language-select, [data-no-translate]")) return;
+  const current = node.nodeValue || "";
+  let source = originalText.get(node);
+  if (!source || current !== localizedText.get(node)) {
+    source = current;
+    originalText.set(node, source);
+  }
+  const translated = translateText(source, language);
+  localizedText.set(node, translated);
+  if (current !== translated) node.nodeValue = translated;
+}
+
+function localizeAttribute(element, attribute, language) {
+  if (element.closest?.(".language-select, [data-no-translate]")) return;
+  let sources = originalAttributes.get(element);
+  let localized = localizedAttributes.get(element);
+  if (!sources) {
+    sources = {};
+    localized = {};
+    originalAttributes.set(element, sources);
+    localizedAttributes.set(element, localized);
+  }
+  const current = element.getAttribute(attribute);
+  if (current === null) return;
+  if (!sources[attribute] || current !== localized[attribute]) sources[attribute] = current;
+  const translated = translateText(sources[attribute], language);
+  localized[attribute] = translated;
+  if (current !== translated) element.setAttribute(attribute, translated);
+}
+
+function localizeNode(node, language) {
+  if (node.nodeType === Node.TEXT_NODE) {
+    localizeTextNode(node, language);
+    return;
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return;
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  let textNode;
+  while ((textNode = walker.nextNode())) localizeTextNode(textNode, language);
+  if (node.matches?.("[placeholder], [aria-label], [title], [alt]")) {
+    ["placeholder", "aria-label", "title", "alt"].forEach((attribute) => localizeAttribute(node, attribute, language));
+  }
+  node.querySelectorAll?.("[placeholder], [aria-label], [title], [alt]").forEach((element) => {
+    ["placeholder", "aria-label", "title", "alt"].forEach((attribute) => localizeAttribute(element, attribute, language));
+  });
+}
+
 function useApi(load, dependencies = []) {
   const [state, setState] = useState({ data: null, loading: true, error: "" });
   const [revision, setRevision] = useState(0);
@@ -98,9 +152,42 @@ function App() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [role, setRoleState] = useState(() => localStorage.getItem("buildcycle_role") === "seller" ? "seller" : "buyer");
   const [roleChosen, setRoleChosen] = useState(() => ["buyer", "seller"].includes(localStorage.getItem("buildcycle_role")));
+  const [language, setLanguageState] = useState(getInitialLanguage);
   const navigate = useNavigate();
   const location = useLocation();
   const navigation = role === "buyer" ? buyerNavigation : sellerNavigation;
+  function setLanguage(nextLanguage) {
+    localStorage.setItem("buildcycle_language", nextLanguage);
+    setLanguageState(nextLanguage);
+  }
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.title = translateText("BuildCycle — Circular construction materials", language);
+    document.querySelector('meta[name="description"]')?.setAttribute(
+      "content",
+      translateText("BuildCycle helps construction teams explore sample material recovery and reuse.", language)
+    );
+    localizeNode(document.body, language);
+    const observer = new MutationObserver((mutations) => {
+      mutations.forEach((mutation) => {
+        if (mutation.type === "characterData") {
+          localizeTextNode(mutation.target, language);
+        } else if (mutation.type === "attributes") {
+          localizeAttribute(mutation.target, mutation.attributeName, language);
+        } else {
+          mutation.addedNodes.forEach((node) => localizeNode(node, language));
+        }
+      });
+    });
+    observer.observe(document.body, {
+      attributes: true,
+      attributeFilter: ["placeholder", "aria-label", "title", "alt"],
+      characterData: true,
+      childList: true,
+      subtree: true
+    });
+    return () => observer.disconnect();
+  }, [language]);
   function setRole(nextRole) {
     localStorage.setItem("buildcycle_role", nextRole);
     setRoleState(nextRole);
@@ -136,7 +223,7 @@ function App() {
         <header className="topbar">
           <button className="mobile-menu icon-button" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={20} /></button>
           <div className="crumb"><span>BuildCycle</span><ChevronRight size={14} /><strong>Prototype</strong></div>
-          <div className="top-actions"><span className={`role-mode-pill ${role}`}><span />{role === "buyer" ? "BUYER MODE" : "SELLER MODE"}</span><button className="role-switch" onClick={switchRole}><ArrowLeftRight size={13} /> Switch role</button><span className="demo-pill"><span /> DEMO DATA</span><div className="top-avatar">BC</div></div>
+          <div className="top-actions"><span className={`role-mode-pill ${role}`}><span />{role === "buyer" ? "BUYER MODE" : "SELLER MODE"}</span><button className="role-switch" onClick={switchRole}><ArrowLeftRight size={13} /> Switch role</button><select className="language-select" aria-label={language === "hi" ? "भाषा" : language === "mr" ? "भाषा" : "Language"} value={language} onChange={(event) => setLanguage(event.target.value)}><option value="en">English</option><option value="hi">हिंदी</option><option value="mr">मराठी</option></select><span className="demo-pill"><span /> DEMO DATA</span><div className="top-avatar">BC</div></div>
         </header>
         <main className="page-content">
           <Routes>
@@ -320,7 +407,7 @@ function MyEnquiriesPage() {
 }
 
 function BuyerEnquiryCard({ enquiry }) {
-  return <article className="buyer-enquiry-card"><div className="enquiry-meta"><strong>{enquiry.listing?.material || "Material enquiry"}</strong><span>{enquiry.reference} · {enquiry.status}</span></div><p>{enquiry.message || "No message included."}</p>{enquiry.seller_response ? <div className="enquiry-response"><strong>Seller response:</strong> {enquiry.seller_response}</div> : <span className="pending-response">Waiting for a seller response</span>}</article>;
+  return <article className="buyer-enquiry-card"><div className="enquiry-meta"><strong>{enquiry.listing?.material || "Material enquiry"}</strong><span>{enquiry.reference} · {enquiry.status}</span></div><p data-no-translate={enquiry.message ? "true" : undefined}>{enquiry.message || "No message included."}</p>{enquiry.seller_response ? <div className="enquiry-response"><strong>Seller response:</strong> <span data-no-translate="true">{enquiry.seller_response}</span></div> : <span className="pending-response">Waiting for a seller response</span>}</article>;
 }
 
 function AnalysisPage() {
@@ -479,7 +566,7 @@ function AnalysisResultPage() {
 
 function MaterialTable({ materials, editable = false, onChange }) {
   const units = ["kg", "tonnes", "cubic metres", "pieces"];
-  return <div className="table-scroll"><table className="data-table"><thead><tr><th>Material</th><th>Object count</th><th>Quantity</th><th>Unit</th><th>Material condition</th><th>Measurement source</th></tr></thead><tbody>{materials.map((material, index) => <tr key={material.material_id}><td><span className={`material-dot dot-${material.material_id}`} />{material.name}</td><td>{material.count}</td><td>{editable ? <input className="table-input" type="number" min="0" step="any" value={material.quantity} onChange={(event) => onChange(index, "quantity", event.target.value)} aria-label={`${material.name} quantity`} /> : material.quantity}</td><td>{editable ? <select className="table-select" value={material.unit} onChange={(event) => onChange(index, "unit", event.target.value)} aria-label={`${material.name} unit`}>{units.map((unit) => <option key={unit}>{unit}</option>)}</select> : material.unit}</td><td>{material.assessment_condition || material.condition}</td><td><span className="source-tag">{editable && material.changed ? "User-confirmed record" : material.measurement_source}</span></td></tr>)}</tbody></table></div>;
+  return <div className="table-scroll"><table className="data-table"><thead><tr><th>Material</th><th>Object count</th><th>Quantity</th><th>Unit</th><th>Material condition</th><th>Measurement source</th></tr></thead><tbody>{materials.map((material, index) => <tr key={material.material_id}><td><span className={`material-dot dot-${material.material_id}`} />{material.name}</td><td>{material.count}</td><td>{editable ? <input className="table-input" type="number" min="0" step="any" value={material.quantity} onChange={(event) => onChange(index, "quantity", event.target.value)} aria-label={`${material.name} quantity`} /> : material.quantity}</td><td>{editable ? <select className="table-select" value={material.unit} onChange={(event) => onChange(index, "unit", event.target.value)} aria-label={`${material.name} unit`}>{units.map((unit) => <option key={unit} value={unit}>{unit}</option>)}</select> : material.unit}</td><td>{material.assessment_condition || material.condition}</td><td><span className="source-tag">{editable && material.changed ? "User-confirmed record" : material.measurement_source}</span></td></tr>)}</tbody></table></div>;
 }
 
 function QuantificationPage() {
@@ -546,7 +633,7 @@ function ConditionPage() {
         <span className={`material-dot dot-${item.material_id}`} />
         <div><strong>{item.name}</strong><small>{item.count} objects · {item.quantity ?? "—"} {item.unit}</small></div>
         <select value={item.assessment_condition || "Requires Inspection"} onChange={(event) => updateCondition(index, event.target.value)}>
-          {["Good / Reusable", "Damaged", "Mixed", "Contaminated", "Requires Inspection"].map((condition) => <option key={condition}>{condition}</option>)}
+          {["Good / Reusable", "Damaged", "Mixed", "Contaminated", "Requires Inspection"].map((condition) => <option key={condition} value={condition}>{condition}</option>)}
         </select>
       </article>)}</div>
     </section>
@@ -671,18 +758,18 @@ function MarketplacePage({ role }) {
         <div className="create-listing-grid">
           <label>Material<select value={listingForm.material_id} onChange={(event) => { const id = event.target.value; const names = { brick:"Salvaged red bricks", wood:"Reusable timber boards", concrete:"Crushed concrete aggregate", metal:"Mixed steel offcuts", plastic:"Clean plastic conduit offcuts", brick_tile:"Surplus ceramic tiles" }; setListingForm({ ...listingForm, material_id: id, material: names[id] || "Sample material" }); }}><option value="brick">Bricks</option><option value="wood">Wood</option><option value="concrete">Concrete</option><option value="metal">Metal</option><option value="plastic">Plastic</option><option value="brick_tile">Tiles</option></select></label>
           <label>Quantity<input type="number" min="1" value={listingForm.quantity} onChange={(event) => setListingForm({ ...listingForm, quantity: Number(event.target.value) })} /></label>
-          <label>Unit<select value={listingForm.unit} onChange={(event) => setListingForm({ ...listingForm, unit: event.target.value })}><option>pieces</option><option>kg</option><option>tonnes</option><option>cubic metres</option></select></label>
-          <label>Condition<select value={listingForm.condition} onChange={(event) => setListingForm({ ...listingForm, condition: event.target.value })}><option>Good / Reusable</option><option>Damaged</option><option>Mixed</option><option>Contaminated</option><option>Requires Inspection</option></select></label>
-          <label>Location<select value={listingForm.location} onChange={(event) => setListingForm({ ...listingForm, location: event.target.value })}><option>Vasai, Maharashtra</option><option>Virar, Maharashtra</option><option>Nalasopara, Maharashtra</option><option>Pune, Maharashtra</option></select></label>
+          <label>Unit<select value={listingForm.unit} onChange={(event) => setListingForm({ ...listingForm, unit: event.target.value })}><option value="pieces">pieces</option><option value="kg">kg</option><option value="tonnes">tonnes</option><option value="cubic metres">cubic metres</option></select></label>
+          <label>Condition<select value={listingForm.condition} onChange={(event) => setListingForm({ ...listingForm, condition: event.target.value })}><option value="Good / Reusable">Good / Reusable</option><option value="Damaged">Damaged</option><option value="Mixed">Mixed</option><option value="Contaminated">Contaminated</option><option value="Requires Inspection">Requires Inspection</option></select></label>
+          <label>Location<select value={listingForm.location} onChange={(event) => setListingForm({ ...listingForm, location: event.target.value })}><option value="Vasai, Maharashtra">Vasai, Maharashtra</option><option value="Virar, Maharashtra">Virar, Maharashtra</option><option value="Nalasopara, Maharashtra">Nalasopara, Maharashtra</option><option value="Pune, Maharashtra">Pune, Maharashtra</option></select></label>
           <label>Indicative price<input type="number" min="1" value={listingForm.price} onChange={(event) => setListingForm({ ...listingForm, price: Number(event.target.value) })} /></label>
         </div>
         <label className="create-description">Description<textarea rows="2" value={listingForm.description} onChange={(event) => setListingForm({ ...listingForm, description: event.target.value })} /></label>
-        <label className="availability-field">Availability<select value={listingForm.availability} onChange={(event) => setListingForm({ ...listingForm, availability: event.target.value })}><option>Available</option><option>Limited</option><option>On hold</option><option>Unavailable</option></select></label>
+        <label className="availability-field">Availability<select value={listingForm.availability} onChange={(event) => setListingForm({ ...listingForm, availability: event.target.value })}><option value="Available">Available</option><option value="Limited">Limited</option><option value="On hold">On hold</option><option value="Unavailable">Unavailable</option></select></label>
         <button className="button button-primary" type="submit">{editingListingId ? "Save listing" : "Create sample listing"} <ArrowRight size={14} /></button>
         {createError && <p className="inline-error">{createError}</p>}
       </form>}
       {createStatus && <div className="inline-success"><Check size={15} />{createStatus}</div>}
-      {role === "buyer" && <div className="market-controls"><label className="search-field"><Search size={16} /><input placeholder="Search materials or condition…" value={query} onChange={(event) => setQuery(event.target.value)} /></label><label className="filter-field"><Filter size={15} /><select value={category} onChange={(event) => setCategory(event.target.value)} aria-label="Filter by material">{categories.map((item) => <option key={item}>{item}</option>)}</select></label><label className="filter-field"><MapPin size={15} /><select value={location} onChange={(event) => setLocation(event.target.value)} aria-label="Filter by location">{locations.map((item) => <option key={item}>{item}</option>)}</select></label></div>}
+      {role === "buyer" && <div className="market-controls"><label className="search-field"><Search size={16} /><input placeholder="Search materials or condition…" value={query} onChange={(event) => setQuery(event.target.value)} /></label><label className="filter-field"><Filter size={15} /><select value={category} onChange={(event) => setCategory(event.target.value)} aria-label="Filter by material">{categories.map((item) => <option key={item} value={item}>{item}</option>)}</select></label><label className="filter-field"><MapPin size={15} /><select value={location} onChange={(event) => setLocation(event.target.value)} aria-label="Filter by location">{locations.map((item) => <option key={item} value={item}>{item}</option>)}</select></label></div>}
       {!viewEnquiries && (filtered.length ? <div className="listing-grid">{filtered.map((item) => <ListingCard listing={item} role={role} saved={savedIds.includes(item.id)} onToggleSaved={toggleSaved} onUpdate={updateListing} onEdit={editListing} key={item.id} />)}</div> : <div className="state-card empty-market"><Search size={20} /><strong>{role === "seller" && !roleListings.length ? "No listings yet" : "No matching listings"}</strong><span>{role === "seller" && !roleListings.length ? "Add material to publish a listing that buyers can browse." : "Try another material or location filter."}</span></div>)}
       {viewEnquiries && <section className="seller-enquiries"><div className="section-heading"><div><div className="eyebrow">BUYER ACTIVITY</div><h2>Enquiries for your listings</h2></div></div>
         {enquiryStatus && <div className="inline-success"><Check size={15} />{enquiryStatus}</div>}{enquiryError && <p className="inline-error">{enquiryError}</p>}
@@ -712,7 +799,7 @@ function SellerListingCard({ listing, onUpdate, onEdit }) {
       await onUpdate(listing.id, { ...listing, quantity: Number(quantity), availability });
     } catch (requestError) { setError(requestError.message); }
   }
-  return <article className="listing-card seller-listing"><Link className="listing-card-link" to={`/marketplace/${listing.id}`}><div className="listing-photo"><img src={listing.image} alt={listing.material} loading="lazy" /><span className="availability">{listing.availability}</span></div><div className="listing-copy"><div className="listing-category">YOUR LISTING</div><h2>{listing.material}</h2><div className="listing-quantity">{listing.quantity} {listing.unit}<span>·</span><MapPin size={12} />{listing.location}</div><div className="listing-bottom"><span className="condition-tag">{listing.condition}</span><strong>₹{listing.price}<small> / {listing.price_unit}</small></strong></div></div></Link><div className="seller-listing-controls"><label>Quantity<input type="number" min="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label><label>Availability<select value={availability} onChange={(event) => setAvailability(event.target.value)}><option>Available</option><option>Limited</option><option>On hold</option><option>Unavailable</option></select></label><button className="button button-secondary" onClick={saveChanges}>Save quantity & availability</button><button className="button button-outline" onClick={() => onEdit(listing)}>Edit listing details</button>{error && <p className="inline-error">{error}</p>}</div></article>;
+  return <article className="listing-card seller-listing"><Link className="listing-card-link" to={`/marketplace/${listing.id}`}><div className="listing-photo"><img src={listing.image} alt={listing.material} loading="lazy" /><span className="availability">{listing.availability}</span></div><div className="listing-copy"><div className="listing-category">YOUR LISTING</div><h2>{listing.material}</h2><div className="listing-quantity">{listing.quantity} {listing.unit}<span>·</span><MapPin size={12} />{listing.location}</div><div className="listing-bottom"><span className="condition-tag">{listing.condition}</span><strong>₹{listing.price}<small> / {listing.price_unit}</small></strong></div></div></Link><div className="seller-listing-controls"><label>Quantity<input type="number" min="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label><label>Availability<select value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="Available">Available</option><option value="Limited">Limited</option><option value="On hold">On hold</option><option value="Unavailable">Unavailable</option></select></label><button className="button button-secondary" onClick={saveChanges}>Save quantity & availability</button><button className="button button-outline" onClick={() => onEdit(listing)}>Edit listing details</button>{error && <p className="inline-error">{error}</p>}</div></article>;
 }
 
 function EnquiryCard({ enquiry, onRespond }) {
@@ -723,7 +810,7 @@ function EnquiryCard({ enquiry, onRespond }) {
     try { await onRespond(enquiry.reference, response); }
     catch (requestError) { setError(requestError.message); }
   }
-  return <article className="enquiry-card"><div className="enquiry-meta"><strong>{enquiry.listing?.material || "Material enquiry"}</strong><span>{enquiry.reference} · {enquiry.status}</span></div><p><strong>{enquiry.name}</strong> · {enquiry.email}</p><p>{enquiry.message || "No message included."}</p>{enquiry.seller_response && <div className="enquiry-response"><strong>Your response:</strong> {enquiry.seller_response}</div>}<form onSubmit={submitResponse}><label>Reply<textarea required maxLength="1000" rows="2" value={response} onChange={(event) => setResponse(event.target.value)} placeholder="Write a response to the buyer" /></label><button className="button button-secondary" type="submit">{enquiry.seller_response ? "Update response" : "Send response"}</button>{error && <p className="inline-error">{error}</p>}</form></article>;
+  return <article className="enquiry-card"><div className="enquiry-meta"><strong>{enquiry.listing?.material || "Material enquiry"}</strong><span>{enquiry.reference} · {enquiry.status}</span></div><p><strong data-no-translate>{enquiry.name}</strong> · <span data-no-translate>{enquiry.email}</span></p><p data-no-translate={enquiry.message ? "true" : undefined}>{enquiry.message || "No message included."}</p>{enquiry.seller_response && <div className="enquiry-response"><strong>Your response:</strong> <span data-no-translate>{enquiry.seller_response}</span></div>}<form onSubmit={submitResponse}><label>Reply<textarea required maxLength="1000" rows="2" value={response} onChange={(event) => setResponse(event.target.value)} placeholder="Write a response to the buyer" /></label><button className="button button-secondary" type="submit">{enquiry.seller_response ? "Update response" : "Send response"}</button>{error && <p className="inline-error">{error}</p>}</form></article>;
 }
 
 function ListingPage({ role }) {
@@ -744,7 +831,7 @@ function ListingPage({ role }) {
   return <DataState state={state}>{(listing) => <>
     <div className="breadcrumbs"><Link to="/marketplace">Marketplace</Link><ChevronRight size={13} /><span>{listing.material}</span></div>
     <PageTitle eyebrow={role === "buyer" ? "BUYER MATERIAL DETAILS" : "SHARED MATERIAL DETAILS"} title={listing.material} description={`${listing.location} · ${listing.availability}`} action={<span className="sample-label large">DEMO LISTING</span>} />
-    <div className="listing-detail-grid"><div className="panel listing-detail-image"><img src={listing.image} alt={listing.material} /><div className="detail-description"><h2>Material details</h2><p>{listing.description}</p><div className="quality-note"><ShieldCheck size={15} /><span><strong>Verify before reuse</strong>{listing.condition}</span></div></div></div><div className="panel listing-facts"><div className="eyebrow">ILLUSTRATIVE DETAILS</div><div className="fact-row"><span>Available quantity</span><strong>{listing.quantity} {listing.unit}</strong></div><div className="fact-row"><span>Condition</span><strong>{listing.condition}</strong></div><div className="fact-row"><span>Location</span><strong>{listing.location}</strong></div><div className="fact-row"><span>Indicative price</span><strong>₹{listing.price} / {listing.price_unit}</strong></div><div className="listing-notice">Sample listing only. No confirmed seller, inventory, or real transaction.</div>{role === "buyer" ? <form className="enquiry-form" onSubmit={(event) => sendEnquiry(event, listing)}><h2>Send a sample enquiry</h2><label>Your name<input required maxLength="100" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label>Email address<input required type="email" maxLength="254" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label><label>Message<textarea rows="3" maxLength="1000" value={form.message} onChange={(event) => setForm({ ...form, message: event.target.value })} placeholder="Ask about dimensions, condition, or availability" /></label><button className="button button-primary" type="submit">Send enquiry <ArrowRight size={15} /></button>{status && <div className="inline-success"><Check size={15} />{status}</div>}{error && <p className="inline-error">{error}</p>}</form> : listing.created_by === "seller" ? <Link className="button button-secondary listing-manage-link" to="/marketplace">Manage in My Listings <ArrowRight size={14} /></Link> : <div className="listing-notice">Seller mode is for assessment and listing management. Buyer enquiry actions are available in Buyer Mode.</div>}</div></div>
+    <div className="listing-detail-grid"><div className="panel listing-detail-image"><img src={listing.image} alt={listing.material} /><div className="detail-description"><h2>Material details</h2><p data-no-translate={listing.created_by === "seller" ? "true" : undefined}>{listing.description}</p><div className="quality-note"><ShieldCheck size={15} /><span><strong>Verify before reuse</strong>{listing.condition}</span></div></div></div><div className="panel listing-facts"><div className="eyebrow">ILLUSTRATIVE DETAILS</div><div className="fact-row"><span>Available quantity</span><strong>{listing.quantity} {listing.unit}</strong></div><div className="fact-row"><span>Condition</span><strong>{listing.condition}</strong></div><div className="fact-row"><span>Location</span><strong>{listing.location}</strong></div><div className="fact-row"><span>Indicative price</span><strong>₹{listing.price} / {listing.price_unit}</strong></div><div className="listing-notice">Sample listing only. No confirmed seller, inventory, or real transaction.</div>{role === "buyer" ? <form className="enquiry-form" onSubmit={(event) => sendEnquiry(event, listing)}><h2>Send a sample enquiry</h2><label>Your name<input required maxLength="100" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label>Email address<input required type="email" maxLength="254" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label><label>Message<textarea rows="3" maxLength="1000" value={form.message} onChange={(event) => setForm({ ...form, message: event.target.value })} placeholder="Ask about dimensions, condition, or availability" /></label><button className="button button-primary" type="submit">Send enquiry <ArrowRight size={15} /></button>{status && <div className="inline-success"><Check size={15} />{status}</div>}{error && <p className="inline-error">{error}</p>}</form> : listing.created_by === "seller" ? <Link className="button button-secondary listing-manage-link" to="/marketplace">Manage in My Listings <ArrowRight size={14} /></Link> : <div className="listing-notice">Seller mode is for assessment and listing management. Buyer enquiry actions are available in Buyer Mode.</div>}</div></div>
   </>}</DataState>;
 }
 
@@ -793,7 +880,7 @@ function MapPage() {
       <div className="map-filterbar">
         <label className="search-field"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search location or material…" /></label>
         <select value={material} onChange={(event) => setMaterial(event.target.value)} aria-label="Filter map by material">
-          {["All materials", "Bricks", "Concrete", "Wood", "Metal", "Plastic", "Tiles", "Mixed waste"].map((item) => <option key={item}>{item}</option>)}
+          {["All materials", "Bricks", "Concrete", "Wood", "Metal", "Plastic", "Tiles", "Mixed waste"].map((item) => <option key={item} value={item}>{item}</option>)}
         </select>
         <select value={type} onChange={(event) => setType(event.target.value)} aria-label="Filter map by location type">
           {["All types", "listing", "facility", "site"].map((item) => <option key={item} value={item}>{item === "All types" ? item : typeNames[item]}</option>)}
@@ -861,10 +948,10 @@ function MaterialMatchPage() {
       <section className="panel match-form">
         <div className="panel-heading"><div><h2>Buyer requirements</h2><p>Find a potential next use for reusable materials</p></div><BadgeCheck size={18} /></div>
         <form onSubmit={search}>
-          <label>Required material<select value={form.material} onChange={(event) => setForm({ ...form, material: event.target.value })}><option>Bricks</option><option>Wood</option><option>Concrete</option><option>Metal</option><option>Plastic</option><option>Tiles</option></select></label>
+          <label>Required material<select value={form.material} onChange={(event) => setForm({ ...form, material: event.target.value })}><option value="Bricks">Bricks</option><option value="Wood">Wood</option><option value="Concrete">Concrete</option><option value="Metal">Metal</option><option value="Plastic">Plastic</option><option value="Tiles">Tiles</option></select></label>
           <label>Required quantity<input type="number" min="1" value={form.quantity} onChange={(event) => setForm({ ...form, quantity: Number(event.target.value) })} /></label>
-          <label>Preferred location<select value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })}><option>Vasai</option><option>Virar</option><option>Nalasopara</option><option>Pune</option><option>Mumbai</option><option>Nashik</option></select></label>
-          <label>Acceptable condition<select value={form.condition} onChange={(event) => setForm({ ...form, condition: event.target.value })}><option>Good / Reusable</option><option>Mixed</option><option>Any</option></select></label>
+          <label>Preferred location<select value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })}><option value="Vasai">Vasai</option><option value="Virar">Virar</option><option value="Nalasopara">Nalasopara</option><option value="Pune">Pune</option><option value="Mumbai">Mumbai</option><option value="Nashik">Nashik</option></select></label>
+          <label>Acceptable condition<select value={form.condition} onChange={(event) => setForm({ ...form, condition: event.target.value })}><option value="Good / Reusable">Good / Reusable</option><option value="Mixed">Mixed</option><option value="Any">Any</option></select></label>
           <button className="button button-primary" type="submit" disabled={searching}>{searching ? "Matching…" : "Find sample matches"} <ArrowRight size={14} /></button>
         </form>
       </section>
@@ -926,7 +1013,7 @@ function AboutPage() {
     <PageTitle eyebrow="ABOUT BUILDCYCLE" title="A practical path from debris to resource." description="BuildCycle is a proposed digital workflow for construction and demolition material recovery." />
     <section className="about-hero"><span className="about-mark"><Recycle size={24} /></span><div><div className="eyebrow">THE OPPORTUNITY</div><h2>Keep useful materials in circulation.</h2><p>Construction and demolition work produces diverse materials. BuildCycle sketches how teams might identify streams, record quantities, explore safe reuse pathways, and discover potential material matches in one place.</p></div><span className="about-illustration"><Building2 size={54} /><Recycle size={35} /></span></section>
     <div className="section-heading"><div><div className="eyebrow">HOW IT WORKS</div><h2>From site image to circular opportunity.</h2></div></div>
-    <section className="workflow">{steps.map(([number, title, text], index) => <article className="workflow-step" key={number}><span className={`workflow-number ${index === 1 ? "planned" : ""}`}>{number}</span><div><h3>{title}{index === 1 && <span className="planned-tag">PLANNED</span>}</h3><p>{text}</p></div>{index < steps.length - 1 && <span className="workflow-line" />}</article>)}</section>
+    <section className="workflow">{steps.map(([number, title, text], index) => <article className="workflow-step" key={number}><span className={`workflow-number ${index === 1 ? "planned" : ""}`}>{number}</span><div><h3>{title}{index === 1 && <> <span className="planned-tag">PLANNED</span></>}</h3><p>{text}</p></div>{index < steps.length - 1 && <span className="workflow-line" />}</article>)}</section>
     <div className="about-status"><span className="status-indicator" /><div><strong>Current stage: interactive evaluation prototype</strong><p>Frontend journeys, fixed JSON sample records, quantity editing, educational recommendations, listing search, and simulated enquiries are available. Machine learning, authentication, user history, live inventory, payments, and logistics are not implemented.</p></div></div>
   </>;
 }

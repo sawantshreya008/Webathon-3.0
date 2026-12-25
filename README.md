@@ -38,6 +38,7 @@ Open the local address printed by Vite (normally `http://127.0.0.1:5173`).
 - Image uploads accept JPG, JPEG, and PNG up to 10 MB, show a local preview, and return a demo-only upload receipt. No image inference occurs.
 - Marketplace searches, category filters, listing details, and enquiry confirmation are interactive. Buyer and Seller modes share the same listings; seller-created demo listings can be managed and buyer enquiries can receive demo responses.
 - Buyer and Seller modes have separate navigation and dashboards; listing details and the map remain shared, with actions appropriate to the active role. Buyer saved listing IDs and sent enquiry references are stored in browser local storage.
+- The header language selector supports English, Hindi, and Marathi across the shared Buyer and Seller interface. The selected language is stored separately in browser local storage and remains active across routes, role changes, and refreshes. Hindi and Marathi use Devanagari digits for displayed numbers; IDs, API values, and user-entered enquiry/listing content remain unchanged.
 - The selected role is stored in browser local storage. Seller mode is a UI-only demo, not account-based access control. Listings and enquiries created during a run are held in backend memory and are cleared when the backend restarts.
 - Dashboard numbers are derived from the same JSON sample records returned by the API.
 
