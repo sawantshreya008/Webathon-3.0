@@ -1,17 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDownToLine, ArrowLeftRight, ArrowRight, BadgeCheck, BarChart3, Bookmark, Building2, Check,
+  ArrowDownToLine, ArrowRight, BadgeCheck, BarChart3, Bookmark, Building2, Check, Eye, EyeOff,
   ChevronRight, CircleHelp, ClipboardList, Compass, Factory, FileImage,
-  Filter, HardHat, Home, Leaf, MapPin, Menu, Plus, Recycle, Search, ShieldCheck,
+  Filter, HardHat, Home, Leaf, LogOut, MapPin, Menu, Plus, Recycle, Search, ShieldCheck,
   ShoppingBag, Store, Upload, UserRound, X
 } from "lucide-react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import L from "leaflet";
+import logoUrl from "./assets/punarnirmaan-logo.png";
 import { api } from "./services/api.js";
 import { getInitialLanguage, translateText } from "./i18n.js";
 
 const homeNavigation = { to: "/", label: "Home", icon: Home, end: true };
+const publicNavigation = [
+  homeNavigation,
+  { to: "/marketplace", label: "Explore Marketplace", icon: ShoppingBag },
+  { to: "/map", label: "Nearby Resources", icon: MapPin },
+  { to: "/about", label: "How it works", icon: CircleHelp }
+];
 const buyerNavigation = [
   homeNavigation,
   { to: "/dashboard", label: "Buyer Dashboard", icon: BarChart3 },
@@ -31,13 +38,13 @@ const sellerNavigation = [
   { to: "/marketplace", label: "My Listings", icon: Store },
   { to: "/marketplace?create=1", label: "Add Material Listing", icon: Plus },
   { to: "/marketplace?view=enquiries", label: "Buyer Enquiries", icon: UserRound },
+  { to: "/marketplace?view=requests", label: "Open requests", icon: Search },
   { to: "/map", label: "Map & Resources", icon: MapPin },
   { to: "/impact", label: "Impact Report", icon: BarChart3 },
   { to: "/about", label: "How it works", icon: CircleHelp }
 ];
 
 const SAVED_LISTINGS_KEY = "buildcycle_saved_listings";
-const BUYER_ENQUIRIES_KEY = "buildcycle_buyer_enquiries";
 
 function readStoredList(key) {
   try {
@@ -52,18 +59,8 @@ function readSavedListingIds() {
   return readStoredList(SAVED_LISTINGS_KEY).filter((id) => typeof id === "string");
 }
 
-function readBuyerEnquiryReferences() {
-  return readStoredList(BUYER_ENQUIRIES_KEY).filter((reference) => typeof reference === "string");
-}
-
-function saveBuyerEnquiryReference(reference) {
-  const references = readBuyerEnquiryReferences();
-  if (!references.includes(reference)) {
-    localStorage.setItem(BUYER_ENQUIRIES_KEY, JSON.stringify([...references, reference]));
-  }
-}
-
-function RoleGate({ role, requiredRole, children }) {
+function RoleGate({ user, role, requiredRole, children }) {
+  if (!user) return <Navigate to="/" replace />;
   return role === requiredRole ? children : <Navigate to="/dashboard" replace />;
 }
 
@@ -81,6 +78,7 @@ function currentPageName(pathname, search, role) {
   if (pathname === "/marketplace") {
     const params = new URLSearchParams(search);
     if (role === "seller" && params.get("view") === "enquiries") return "Buyer Enquiries";
+    if (role === "seller" && params.get("view") === "requests") return "Open requests";
     if (role === "seller" && params.has("create")) return "Add Material Listing";
     return role === "buyer" ? "Explore Marketplace" : "My Listings";
   }
@@ -152,7 +150,7 @@ function localizeNode(node, language) {
   });
 }
 
-function useApi(load, dependencies = []) {
+function useApi(load, dependencies = [], refreshInterval = 0) {
   const [state, setState] = useState({ data: null, loading: true, error: "" });
   const [revision, setRevision] = useState(0);
   useEffect(() => {
@@ -165,6 +163,24 @@ function useApi(load, dependencies = []) {
     });
     return () => { active = false; };
   }, [...dependencies, revision]);
+  useEffect(() => {
+    if (!refreshInterval) return undefined;
+    let active = true;
+    let pending = false;
+    const timer = window.setInterval(() => {
+      if (pending) return;
+      pending = true;
+      load().then((data) => {
+        if (active) setState((current) => ({ ...current, data, loading: false, error: "" }));
+      }).catch((error) => {
+        if (active) setState((current) => ({ ...current, loading: false, error: error.message }));
+      }).finally(() => { pending = false; });
+    }, refreshInterval);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [...dependencies, refreshInterval]);
   return { ...state, reload: () => setRevision((current) => current + 1) };
 }
 
@@ -174,22 +190,39 @@ function currentAssessmentId() {
 
 function App() {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [role, setRoleState] = useState(() => localStorage.getItem("buildcycle_role") === "seller" ? "seller" : "buyer");
-  const [roleChosen, setRoleChosen] = useState(() => ["buyer", "seller"].includes(localStorage.getItem("buildcycle_role")));
+  const [session, setSession] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [loggedOutMode, setLoggedOutMode] = useState("login");
+  const [authModal, setAuthModal] = useState("");
+  const [authLoadError, setAuthLoadError] = useState("");
+  const role = session?.role || "buyer";
   const [language, setLanguageState] = useState(getInitialLanguage);
   const navigate = useNavigate();
   const location = useLocation();
-  const navigation = role === "buyer" ? buyerNavigation : sellerNavigation;
-  function setLanguage(nextLanguage) {
-    localStorage.setItem("buildcycle_language", nextLanguage);
-    setLanguageState(nextLanguage);
-  }
+  const navigation = !session ? publicNavigation : role === "buyer" ? buyerNavigation : sellerNavigation;
+  useEffect(() => {
+    let active = true;
+    api.currentUser().then(({ user }) => {
+      if (active) setSession(user);
+    }).catch((error) => {
+      if (active && error.status !== 401) setAuthLoadError(error.message);
+    }).finally(() => {
+      if (active) setAuthLoading(false);
+    });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (!authLoading && !session && location.pathname !== "/") {
+      setLoggedOutMode("login");
+      navigate("/", { replace: true });
+    }
+  }, [authLoading, location.pathname, navigate, session]);
   useEffect(() => {
     document.documentElement.lang = language;
-    document.title = translateText("BuildCycle — Circular construction materials", language);
+    document.title = translateText("PunarNirmaan — Rebuilding again", language);
     document.querySelector('meta[name="description"]')?.setAttribute(
       "content",
-      translateText("BuildCycle helps construction teams explore sample material recovery and reuse.", language)
+      translateText("PunarNirmaan helps identify, quantify, reuse and recycle construction and demolition waste.", language)
     );
     document.querySelector('meta[name="theme-color"]')?.setAttribute(
       "content",
@@ -216,22 +249,48 @@ function App() {
     });
     return () => observer.disconnect();
   }, [language]);
-  function setRole(nextRole) {
-    localStorage.setItem("buildcycle_role", nextRole);
-    setRoleState(nextRole);
-    setRoleChosen(true);
+  function setLanguage(nextLanguage) {
+    localStorage.setItem("buildcycle_language", nextLanguage);
+    setLanguageState(nextLanguage);
   }
-  function switchRole() {
-    setRole(role === "buyer" ? "seller" : "buyer");
-    setMobileOpen(false);
-    navigate("/dashboard");
+  function login(user) {
+    setSession(user);
+    setAuthModal("");
+    setAuthLoadError("");
+    navigate("/dashboard", { replace: true });
+  }
+  async function logout() {
+    setAuthLoadError("");
+    try {
+      await api.logout();
+    } catch (error) {
+      setAuthLoadError(error.message);
+    } finally {
+      setSession(null);
+      setAuthModal("");
+      setMobileOpen(false);
+      navigate("/", { replace: true });
+    }
+  }
+  if (authLoading) {
+    return <main className="session-loading"><span className="spinner" /><span>Loading your account…</span></main>;
+  }
+  if (!session) {
+    return <LoggedOutPage
+      mode={loggedOutMode}
+      onModeChange={setLoggedOutMode}
+      language={language}
+      onLanguageChange={setLanguage}
+      onAuthenticated={login}
+      error={authLoadError}
+    />;
   }
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
         <Link className="brand" to="/" onClick={() => setMobileOpen(false)}>
-          <span className="brand-icon"><Recycle size={21} /></span>
-          <span>Build<span>Cycle</span><small>MATERIALS, REIMAGINED</small></span>
+          <img className="brand-logo-image" src={logoUrl} alt="" />
+          <span>PunarNirmaan<small>Rebuilding again</small></span>
         </Link>
         <nav className="side-nav">
           {navigation.map(({ to, label, icon: Icon, end }) => (
@@ -240,39 +299,49 @@ function App() {
             </NavLink>
           ))}
         </nav>
-        <div className="sidebar-bottom">
-          <div className="profile"><div className="avatar">BC</div><div><strong>Prototype workspace</strong><small>Demo environment</small></div><span className="status-dot" /></div>
-        </div>
       </aside>
       {mobileOpen && <button className="mobile-backdrop" onClick={() => setMobileOpen(false)} aria-label="Close navigation" />}
       <div className="main-area">
         <header className="topbar">
           <button className="mobile-menu icon-button" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={20} /></button>
-          <div className="crumb"><span>BuildCycle</span><ChevronRight size={14} /><strong>{currentPageName(location.pathname, location.search, role)}</strong></div>
-          <div className="top-actions"><span className={`role-mode-pill ${role}`}><span />{role === "buyer" ? "BUYER MODE" : "SELLER MODE"}</span><button className="role-switch" onClick={switchRole}><ArrowLeftRight size={13} /> Switch role</button><select className="language-select" aria-label={language === "hi" ? "भाषा" : language === "mr" ? "भाषा" : "Language"} value={language} onChange={(event) => setLanguage(event.target.value)}><option value="en">English</option><option value="hi">हिंदी</option><option value="mr">मराठी</option></select><span className="demo-pill"><span /> DEMO DATA</span><div className="top-avatar">BC</div></div>
+          <div className="crumb"><span>PunarNirmaan</span><ChevronRight size={14} /><strong>{currentPageName(location.pathname, location.search, role)}</strong></div>
+          <div className="top-actions">
+            {session ? <>
+              <span className={`role-mode-pill ${role}`}><span />{role === "buyer" ? "BUYER MODE" : "SELLER MODE"}</span>
+              <button className="profile-trigger" onClick={() => setAuthModal("profile")} aria-label="Manage profile"><span className="top-avatar">{session.full_name?.trim().charAt(0).toUpperCase() || session.email?.charAt(0).toUpperCase() || "?"}</span><span>{session.full_name}</span></button>
+              <button className="role-switch" onClick={logout}><LogOut size={13} /> Log out</button>
+            </> : <>
+              <button className="nav-auth-link" onClick={() => setAuthModal("login")}>Login</button>
+              <button className="nav-auth-signup" onClick={() => setAuthModal("signup")}>Sign Up</button>
+            </>}
+            <LanguageSelect language={language} onChange={setLanguage} />
+          </div>
         </header>
         <main className="page-content">
+          {authLoadError && <p className="auth-load-error" role="alert">{authLoadError}</p>}
           <Routes>
-            <Route path="/" element={<HomePage role={role} roleChosen={roleChosen} onRoleChange={setRole} />} />
-            <Route path="/dashboard" element={<DashboardPage role={role} />} />
-            <Route path="/saved" element={<RoleGate role={role} requiredRole="buyer"><SavedMaterialsPage /></RoleGate>} />
-            <Route path="/enquiries" element={<RoleGate role={role} requiredRole="buyer"><MyEnquiriesPage /></RoleGate>} />
-            <Route path="/analysis" element={<RoleGate role={role} requiredRole="seller"><AnalysisPage /></RoleGate>} />
-            <Route path="/analysis/:sampleId" element={<RoleGate role={role} requiredRole="seller"><AnalysisResultPage /></RoleGate>} />
-            <Route path="/quantification" element={<RoleGate role={role} requiredRole="seller"><QuantificationPage /></RoleGate>} />
-            <Route path="/condition/:assessmentId" element={<RoleGate role={role} requiredRole="seller"><ConditionPage /></RoleGate>} />
-            <Route path="/recommendations" element={<RoleGate role={role} requiredRole="seller"><RecommendationsPage /></RoleGate>} />
-            <Route path="/marketplace" element={<MarketplacePage role={role} />} />
-            <Route path="/marketplace/:listingId" element={<ListingPage role={role} />} />
+            <Route path="/" element={<HomePage role={role} />} />
+            <Route path="/login" element={<Navigate to="/" replace />} />
+            <Route path="/dashboard" element={session ? <DashboardPage role={role} /> : <Navigate to="/" replace />} />
+            <Route path="/saved" element={<RoleGate user={session} role={role} requiredRole="buyer"><SavedMaterialsPage /></RoleGate>} />
+            <Route path="/enquiries" element={<RoleGate user={session} role={role} requiredRole="buyer"><MyEnquiriesPage /></RoleGate>} />
+            <Route path="/analysis" element={<RoleGate user={session} role={role} requiredRole="seller"><AnalysisPage /></RoleGate>} />
+            <Route path="/analysis/:sampleId" element={<RoleGate user={session} role={role} requiredRole="seller"><AnalysisResultPage /></RoleGate>} />
+            <Route path="/quantification" element={<RoleGate user={session} role={role} requiredRole="seller"><QuantificationPage /></RoleGate>} />
+            <Route path="/condition/:assessmentId" element={<RoleGate user={session} role={role} requiredRole="seller"><ConditionPage /></RoleGate>} />
+            <Route path="/recommendations" element={<RoleGate user={session} role={role} requiredRole="seller"><RecommendationsPage /></RoleGate>} />
+            <Route path="/marketplace" element={<MarketplacePage role={role} authenticated={Boolean(session)} onOpenLogin={() => setAuthModal("login")} />} />
+            <Route path="/marketplace/:listingId" element={<ListingPage role={role} user={session} onOpenLogin={() => setAuthModal("login")} />} />
             <Route path="/map" element={<MapPage />} />
-            <Route path="/matches" element={<MaterialMatchPage />} />
-            <Route path="/impact" element={<RoleGate role={role} requiredRole="seller"><ImpactPage /></RoleGate>} />
+            <Route path="/matches" element={<RoleGate user={session} role={role} requiredRole="buyer"><MaterialMatchPage /></RoleGate>} />
+            <Route path="/impact" element={<RoleGate user={session} role={role} requiredRole="seller"><ImpactPage /></RoleGate>} />
             <Route path="/about" element={<AboutPage />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
-          <footer className="footer"><span>BuildCycle · Circular construction materials</span><span>Prototype for evaluation · All records are illustrative</span></footer>
+          <footer className="footer"><span>PunarNirmaan · Rebuilding again</span><span>Prototype for evaluation · All records are illustrative</span></footer>
         </main>
       </div>
+      {authModal && <AuthModal mode={authModal} user={session} onClose={() => setAuthModal("")} onProfileUpdated={(user) => { setSession(user); setAuthModal(""); }} />}
     </div>
   );
 }
@@ -283,9 +352,184 @@ function PageTitle({ title, description, action }) {
 
 function Loading() { return <div className="state-card"><span className="spinner" />Loading sample data…</div>; }
 function ErrorState({ error }) { return <div className="state-card error-state"><ShieldCheck size={19} /><div><strong>Could not load prototype data</strong><p>{error}. Check that the FastAPI backend is running; see README.md for commands.</p></div></div>; }
-function DataState({ state, children }) { if (state.loading) return <Loading />; if (state.error) return <ErrorState error={state.error} />; return children(state.data); }
+function DataState({ state, children }) {
+  if (state.loading) return <Loading />;
+  if (state.error && state.data == null) return <ErrorState error={state.error} />;
+  return <>{state.error && <ErrorState error={state.error} />}{children(state.data)}</>;
+}
 
-function HomePage({ role, roleChosen, onRoleChange }) {
+function LanguageSelect({ language, onChange }) {
+  return <select className="language-select" aria-label={language === "hi" ? "भाषा" : language === "mr" ? "भाषा" : "Language"} value={language} onChange={(event) => onChange(event.target.value)}>
+    <option value="en">English</option><option value="hi">हिंदी</option><option value="mr">मराठी</option>
+  </select>;
+}
+
+function LoggedOutPage({ mode, onModeChange, language, onLanguageChange, onAuthenticated, error }) {
+  return <main className="login-shell">
+    <section className="login-story">
+      <Link className="login-brand" to="/" aria-label="PunarNirmaan home">
+        <img className="brand-logo-image" src={logoUrl} alt="" />
+        <span>PunarNirmaan</span>
+      </Link>
+      <div className="login-story-copy">
+        <p className="login-kicker">Rebuilding again</p>
+        <h1>{translateText("Yesterday's debris, tomorrow's building.", language)}</h1>
+        <p>PunarNirmaan helps identify, quantify, reuse and recycle construction and demolition waste.</p>
+      </div>
+    </section>
+    <section className="login-form-side">
+      <div className="login-top-actions">
+        <div className="login-mode-buttons" role="group" aria-label="Login or sign up">
+          <button className={`login-mode-button ${mode === "login" ? "selected" : ""}`} type="button" aria-pressed={mode === "login"} onClick={() => onModeChange("login")}>Login</button>
+          <button className={`login-mode-button ${mode === "signup" ? "selected" : ""}`} type="button" aria-pressed={mode === "signup"} onClick={() => onModeChange("signup")}>Sign Up</button>
+        </div>
+        <LanguageSelect language={language} onChange={onLanguageChange} />
+      </div>
+      <div className="login-card">
+        {error && <p className="auth-load-error" role="alert">{error}</p>}
+        <AuthForm mode={mode} embedded onAuthenticated={onAuthenticated} onModeChange={onModeChange} />
+      </div>
+    </section>
+  </main>;
+}
+
+function AuthForm({ mode, user, onModeChange, onAuthenticated, onProfileUpdated, onBusyChange, embedded = false }) {
+  const [form, setForm] = useState({
+    full_name: user?.full_name || "",
+    email: user?.email || "",
+    phone_number: user?.phone_number || "",
+    password: "",
+    confirm_password: "",
+    role: user?.role || "buyer",
+    remember_me: false,
+    terms_accepted: false
+  });
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const isProfile = mode === "profile";
+  const isSignup = mode === "signup";
+  function updateBusy(value) {
+    setBusy(value);
+    onBusyChange?.(value);
+  }
+  useEffect(() => {
+    setError("");
+    setNotice("");
+    setForm((current) => ({ ...current, password: "", confirm_password: "" }));
+  }, [mode]);
+  function changeMode(nextMode) {
+    setError("");
+    setNotice("");
+    onModeChange(nextMode);
+  }
+  async function submit(event) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    if (isProfile) {
+      updateBusy(true);
+      try {
+        const result = await api.updateProfile({
+          full_name: form.full_name,
+          phone_number: form.phone_number
+        });
+        onProfileUpdated(result.user);
+      } catch (requestError) {
+        setError(requestError.message);
+      } finally {
+        updateBusy(false);
+      }
+      return;
+    }
+    if (isSignup && form.password !== form.confirm_password) {
+      setError("Passwords do not match.");
+      return;
+    }
+    if (isSignup && !form.terms_accepted) {
+      setError("Accept the terms and conditions to create an account.");
+      return;
+    }
+    updateBusy(true);
+    try {
+      const result = isSignup
+        ? await api.signup({
+          full_name: form.full_name,
+          email: form.email,
+          phone_number: form.phone_number,
+          password: form.password,
+          role: form.role,
+          terms_accepted: form.terms_accepted
+        })
+        : await api.login({
+          email: form.email,
+          password: form.password,
+          role: form.role,
+          remember_me: form.remember_me
+        });
+      onAuthenticated(result.user);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      updateBusy(false);
+    }
+  }
+  return <>
+      {!embedded && <div className="auth-dialog-brand"><img className="brand-logo-image" src={logoUrl} alt="" /><span>PunarNirmaan</span></div>}
+      <h2 id={embedded ? "login-title" : "auth-title"}>{isProfile ? "Manage profile" : isSignup ? "Create your account" : "Log in"}</h2>
+      <p className="auth-description">{isProfile ? "Update your account details." : isSignup ? "Join the construction material recovery network." : "Log in to continue to your workspace."}</p>
+      <form className="auth-form" onSubmit={submit}>
+        {isProfile && <>
+          <label>Full Name<input required minLength="1" maxLength="100" autoComplete="name" value={form.full_name} onChange={(event) => setForm({ ...form, full_name: event.target.value })} /></label>
+          <label>Email Address<input value={form.email} readOnly /></label>
+          <label>Phone Number<input required minLength="7" maxLength="20" autoComplete="tel" value={form.phone_number} onChange={(event) => setForm({ ...form, phone_number: event.target.value })} /></label>
+          <div className="auth-role-summary">{user.role === "seller" ? "Seller account" : "Buyer account"}</div>
+        </>}
+        {!isProfile && isSignup && <>
+          <label>Full Name<input required minLength="1" maxLength="100" autoComplete="name" value={form.full_name} onChange={(event) => setForm({ ...form, full_name: event.target.value })} /></label>
+          <label>Email Address<input required type="email" maxLength="254" autoComplete="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
+          <label>Phone Number<input required minLength="7" maxLength="20" autoComplete="tel" value={form.phone_number} onChange={(event) => setForm({ ...form, phone_number: event.target.value })} /></label>
+        </>}
+        {!isProfile && <>
+          {!isSignup && <label>Email Address<input required type="email" maxLength="254" autoComplete="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>}
+          <label>Password<div className="auth-password-field"><input required type={showPassword ? "text" : "password"} minLength={isSignup ? 8 : undefined} maxLength="256" autoComplete={isSignup ? "new-password" : "current-password"} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /><button type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>
+          {isSignup && <label>Confirm Password<input required type={showPassword ? "text" : "password"} minLength="8" maxLength="256" autoComplete="new-password" value={form.confirm_password} onChange={(event) => setForm({ ...form, confirm_password: event.target.value })} /></label>}
+          <fieldset className="auth-role-fieldset">
+            <legend>{isSignup ? "Account Type" : "Buyer / Seller"}</legend>
+            <div className="auth-role-options">
+              {["buyer", "seller"].map((role) => <button className={`auth-role-option ${form.role === role ? "selected" : ""}`} type="button" aria-pressed={form.role === role} onClick={() => setForm({ ...form, role })} key={role}>{role === "buyer" ? "Buyer" : "Seller"}</button>)}
+            </div>
+          </fieldset>
+          {!isSignup && <div className="auth-form-options"><label className="auth-checkbox"><input type="checkbox" checked={form.remember_me} onChange={(event) => setForm({ ...form, remember_me: event.target.checked })} /> Remember Me</label><button className="auth-text-button" type="button" onClick={() => setNotice("Password recovery is not configured yet. Contact your administrator to reset your password.")}>Forgot Password</button></div>}
+          {isSignup && <label className="auth-checkbox terms-checkbox"><input type="checkbox" required checked={form.terms_accepted} onChange={(event) => setForm({ ...form, terms_accepted: event.target.checked })} /> I agree to the Terms and Conditions</label>}
+        </>}
+        {notice && <p className="auth-notice" role="status">{notice}</p>}
+        {error && <p className="inline-error" role="alert">{error}</p>}
+        <button className="button button-primary auth-submit" type="submit" disabled={busy}>{busy ? "Please wait…" : isProfile ? "Save profile" : isSignup ? "Create Account" : "Login"} <ArrowRight size={14} /></button>
+      </form>
+      {!isProfile && !embedded && <div className="auth-switch">{isSignup ? "Already have an account?" : "New to PunarNirmaan?"} <button className="auth-text-button" type="button" onClick={() => changeMode(isSignup ? "login" : "signup")}>{isSignup ? "Login" : "Sign Up"}</button></div>}
+    </>;
+}
+
+function AuthModal({ mode, user, onClose, onProfileUpdated }) {
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    function onKeyDown(event) {
+      if (event.key === "Escape" && !busy) onClose();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [busy, onClose]);
+  return <div className="auth-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+    <section className="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+      <button className="auth-close" type="button" onClick={onClose} disabled={busy} aria-label="Close"><X size={18} /></button>
+      <AuthForm mode={mode} user={user} onBusyChange={setBusy} onProfileUpdated={(updatedUser) => { onProfileUpdated(updatedUser); onClose(); }} />
+    </section>
+  </div>;
+}
+
+function HomePage({ role }) {
   const navigate = useNavigate();
   const features = role === "buyer" ? [
     { title: "Explore the marketplace", text: "Browse available reclaimed and surplus construction materials.", to: "/marketplace" },
@@ -303,17 +547,6 @@ function HomePage({ role, roleChosen, onRoleChange }) {
       <div className="hero-copy"><h1>{role === "buyer" ? <>Find materials for a more <em>circular build.</em></> : <>Turn site waste into <em>reusable resources.</em></>}</h1><p>{role === "buyer" ? "Explore available construction materials, compare listings, and find resources suited to your next project." : "Analyse sample waste, record material quantities, and create listings for recovered resources."}</p><div className="hero-actions"><button className="button button-primary" onClick={() => navigate(role === "buyer" ? "/marketplace" : "/dashboard")}>{role === "buyer" ? "Browse materials" : "Open seller dashboard"} <ArrowRight size={16} /></button><button className="button button-secondary" onClick={() => navigate(role === "buyer" ? "/matches" : "/analysis")}>{role === "buyer" ? "Find a match" : "Analyse waste"}</button></div><div className="hero-proof"><span><Check size={14} /> Predefined scenarios</span><span><Check size={14} /> Clearly marked demo data</span></div></div>
       <div className="hero-art"><div className="art-image" /></div>
     </section>
-    {!roleChosen && <section className="role-choice">
-      <div className="section-heading"><div><div className="eyebrow">CHOOSE YOUR WORKSPACE</div><h2>How would you like to use BuildCycle?</h2></div><span className={`role-mode-pill ${role}`}>{role === "buyer" ? "BUYER MODE" : "SELLER MODE"}</span></div>
-      <div className="role-choice-grid">
-        <button className={`role-choice-card ${role === "buyer" ? "selected" : ""}`} onClick={() => { onRoleChange("buyer"); navigate("/marketplace"); }}>
-          <span className="role-choice-copy"><strong>Buyer – Find Reusable Materials</strong><small>Explore available construction materials, compare listings and connect with sellers.</small></span><ArrowRight size={16} />
-        </button>
-        <button className={`role-choice-card ${role === "seller" ? "selected" : ""}`} onClick={() => { onRoleChange("seller"); navigate("/marketplace"); }}>
-          <span className="role-choice-copy"><strong>Seller – List Your Materials</strong><small>Add reusable construction materials, manage listings and respond to buyer enquiries.</small></span><ArrowRight size={16} />
-        </button>
-      </div>
-    </section>}
     <div className="section-heading"><div><div className="eyebrow">THE PLATFORM</div><h2>One journey, more value from materials.</h2></div><Link className="text-link" to="/about">How it works <ArrowRight size={14} /></Link></div>
     <section className="feature-grid">{features.map(({ title, text, to }) => <Link className="feature-card" key={title} to={to}><h3>{title}</h3><p>{text}</p><span className="feature-link">Explore <ArrowRight size={13} /></span></Link>)}</section>
     <div className="disclaimer"><ShieldCheck size={16} /><span><strong>Prototype, not a live service.</strong> Sample images, quantities, confidence scores, listings, and recommendations are for product evaluation only. No AI inference is performed.</span></div>
@@ -326,32 +559,32 @@ function DashboardPage({ role }) {
 
 function BuyerDashboard() {
   const [savedIds, setSavedIds] = useState(readSavedListingIds);
-  const enquiryReferences = readBuyerEnquiryReferences();
   const state = useApi(async () => {
-    const [listings, enquiries, map] = await Promise.all([api.listings(), api.enquiries(), api.mapSummary()]);
-    return { listings, enquiries, map };
-  }, []);
+    const [listings, enquiries, requests, map] = await Promise.all([api.listings(), api.enquiries(), api.materialRequests(), api.mapSummary()]);
+    return { listings, enquiries, requests, map };
+  }, [], 5000);
   function toggleSaved(listingId) {
     const next = savedIds.includes(listingId) ? savedIds.filter((id) => id !== listingId) : [...savedIds, listingId];
     setSavedIds(next);
     localStorage.setItem(SAVED_LISTINGS_KEY, JSON.stringify(next));
   }
-  return <DataState state={state}>{({ listings, enquiries, map }) => {
+  return <DataState state={state}>{({ listings, enquiries, requests, map }) => {
     const availableListings = listings.filter((item) => ["Available", "Limited"].includes(item.availability));
     const savedListings = availableListings.filter((item) => savedIds.includes(item.id));
-    const myEnquiries = enquiries.filter((item) => enquiryReferences.includes(item.reference));
+    const myActivity = [...enquiries.map((item) => ({ ...item, type: "enquiry" })), ...requests.map((item) => ({ ...item, type: "request" }))]
+      .sort((left, right) => right.created_at.localeCompare(left.created_at));
     const nearbyCount = map.material_listings + map.recycling_facilities + map.construction_sites;
     return <>
       <PageTitle eyebrow="BUYER WORKSPACE" title="Buyer Dashboard" description="Find available materials, keep track of your shortlist and follow up on enquiries." action={<Link className="button button-primary" to="/marketplace"><Search size={15} /> Browse materials</Link>} />
       <div className="stats-grid">
         <Metric icon={ShoppingBag} label="Available materials" value={availableListings.length} detail="Available and limited listings" />
         <Metric icon={Bookmark} label="Saved materials" value={savedListings.length} detail="Your saved listing shortlist" />
-        <Metric icon={ClipboardList} label="Sent enquiries" value={myEnquiries.length} detail="Enquiries from this browser" />
+        <Metric icon={ClipboardList} label="Sent enquiries" value={myActivity.length} detail="Enquiries and material requests" />
         <Metric icon={MapPin} label="Nearby resources" value={nearbyCount} detail="Listings, facilities and sites" />
       </div>
       <div className="dashboard-columns">
         <section className="panel"><div className="panel-heading"><div><h2>My recent enquiries</h2><p>Follow the status of messages sent to sellers.</p></div><Link className="text-link" to="/enquiries">All enquiries <ArrowRight size={13} /></Link></div>
-          {myEnquiries.length ? <div className="buyer-enquiry-list">{myEnquiries.slice(0, 4).map((item) => <BuyerEnquiryCard key={item.reference} enquiry={item} />)}</div> : <div className="dashboard-empty"><span>You have not sent an enquiry in this browser yet.</span><Link className="text-link" to="/marketplace">Explore materials <ArrowRight size={13} /></Link></div>}
+          {myActivity.length ? <div className="buyer-enquiry-list">{myActivity.slice(0, 4).map((item) => item.type === "request" ? <BuyerRequestCard key={item.reference} request={item} /> : <BuyerEnquiryCard key={item.reference} enquiry={item} />)}</div> : <div className="dashboard-empty"><span>You have not sent an enquiry or request yet.</span><Link className="text-link" to="/marketplace">Explore materials <ArrowRight size={13} /></Link></div>}
         </section>
         <section className="panel quick-panel"><div className="eyebrow">BUYER TOOLS</div><h2>Find the right next use.</h2><p>Search listings, compare possible matches and explore nearby resources.</p><div className="quick-access-grid">
           {[["/marketplace","Explore Marketplace",ShoppingBag],["/saved","Saved Materials",Bookmark],["/enquiries","My Enquiries",ClipboardList],["/matches","Find Matching Materials",BadgeCheck],["/map","Nearby Resources",MapPin]].map(([to,label,Icon]) => <Link className="quick-link" to={to} key={to}><span><Icon size={16} /></span>{label}<ArrowRight size={14} /></Link>)}
@@ -368,7 +601,7 @@ function SellerDashboard() {
   const state = useApi(async () => {
     const [dashboard, listings, enquiries, assessments] = await Promise.all([api.dashboard(), api.listings(), api.enquiries(), api.assessments()]);
     return { dashboard, listings, enquiries, assessments };
-  }, []);
+  }, [], 5000);
   return <DataState state={state}>{({ dashboard, listings, enquiries, assessments }) => {
     const ownListings = listings.filter((item) => item.created_by === "seller");
     const ownListingIds = new Set(ownListings.map((item) => item.id));
@@ -419,19 +652,30 @@ function SavedMaterialsPage() {
 }
 
 function MyEnquiriesPage() {
-  const state = useApi(() => api.enquiries(), []);
-  const references = readBuyerEnquiryReferences();
-  return <DataState state={state}>{(enquiries) => {
-    const myEnquiries = enquiries.filter((item) => references.includes(item.reference));
+  const state = useApi(async () => {
+    const [enquiries, requests] = await Promise.all([api.enquiries(), api.materialRequests()]);
+    return [...enquiries.map((item) => ({ ...item, type: "enquiry" })), ...requests.map((item) => ({ ...item, type: "request" }))]
+      .sort((left, right) => right.created_at.localeCompare(left.created_at));
+  }, [], 5000);
+  return <DataState state={state}>{(myEnquiries) => {
     return <>
       <PageTitle eyebrow="BUYER WORKSPACE" title="My Enquiries" description="Track the enquiries you have sent about marketplace listings." action={<Link className="button button-primary" to="/marketplace"><Search size={15} /> Explore Marketplace</Link>} />
-      {myEnquiries.length ? <div className="buyer-enquiry-list">{myEnquiries.map((item) => <BuyerEnquiryCard key={item.reference} enquiry={item} />)}</div> : <div className="state-card empty-market"><ClipboardList size={20} /><strong>No sent enquiries yet</strong><span>Send an enquiry from a material details page to see it here.</span><Link className="text-link" to="/marketplace">Browse materials <ArrowRight size={13} /></Link></div>}
+      {myEnquiries.length ? <div className="buyer-enquiry-list">{myEnquiries.map((item) => item.type === "request" ? <BuyerRequestCard key={item.reference} request={item} /> : <BuyerEnquiryCard key={item.reference} enquiry={item} />)}</div> : <div className="state-card empty-market"><ClipboardList size={20} /><strong>No sent enquiries yet</strong><span>Send an enquiry or material request to see it here.</span><Link className="text-link" to="/marketplace">Browse materials <ArrowRight size={13} /></Link></div>}
     </>;
   }}</DataState>;
 }
 
 function BuyerEnquiryCard({ enquiry }) {
   return <article className="buyer-enquiry-card"><div className="enquiry-meta"><strong>{enquiry.listing?.material || "Material enquiry"}</strong><span>{enquiry.reference} · {enquiry.status}</span></div><p data-no-translate={enquiry.message ? "true" : undefined}>{enquiry.message || "No message included."}</p>{enquiry.seller_response ? <div className="enquiry-response"><strong>Seller response:</strong> <span data-no-translate="true">{enquiry.seller_response}</span></div> : <span className="pending-response">Waiting for a seller response</span>}</article>;
+}
+
+function BuyerRequestCard({ request }) {
+  return <article className="buyer-enquiry-card">
+    <div className="enquiry-meta"><strong>{request.material}</strong><span>{request.reference} · {request.status}</span></div>
+    <p><strong><span>{request.quantity}</span><span> </span><span>{request.unit}</span></strong><span> · </span><span>{request.location || "Any location"}</span></p>
+    {request.listing && <p><strong>{request.listing.material}</strong><span> · </span><span>{request.listing.location}</span></p>}
+    {request.seller_response ? <div className="enquiry-response"><strong>Seller response:</strong> <span data-no-translate="true">{request.seller_response}</span></div> : <span className="pending-response">Waiting for a seller response</span>}
+  </article>;
 }
 
 function AnalysisPage() {
@@ -682,11 +926,14 @@ function RecommendationsPage() {
   </>}</DataState>;
 }
 
-function MarketplacePage({ role }) {
+function MarketplacePage({ role, authenticated, onOpenLogin }) {
   const routeLocation = useLocation();
-  const viewEnquiries = role === "seller" && new URLSearchParams(routeLocation.search).get("view") === "enquiries";
+  const routeParams = new URLSearchParams(routeLocation.search);
+  const viewEnquiries = role === "seller" && routeParams.get("view") === "enquiries";
+  const viewRequests = role === "seller" && routeParams.get("view") === "requests";
   const state = useApi(() => api.listings(), []);
-  const enquiryState = useApi(() => role === "seller" ? api.enquiries() : Promise.resolve([]), [role]);
+  const enquiryState = useApi(() => role === "seller" && viewEnquiries ? api.enquiries() : Promise.resolve([]), [role, viewEnquiries], viewEnquiries ? 5000 : 0);
+  const requestState = useApi(() => role === "seller" && (viewEnquiries || viewRequests) ? api.materialRequests() : Promise.resolve([]), [role, viewEnquiries, viewRequests], viewEnquiries || viewRequests ? 5000 : 0);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All materials");
   const [location, setLocation] = useState("All locations");
@@ -703,6 +950,7 @@ function MarketplacePage({ role }) {
     availability: "Available", description: "Illustrative reclaimed material listing."
   });
   const [createdListings, setCreatedListings] = useState([]);
+  const sellerOnlyView = routeParams.has("create") || routeParams.has("view");
   useEffect(() => {
     const params = new URLSearchParams(routeLocation.search);
     if (role !== "seller" || viewEnquiries || !params.get("create")) {
@@ -740,13 +988,21 @@ function MarketplacePage({ role }) {
     setCreatedListings((current) => [updated, ...current.filter((item) => item.id !== listingId)]);
     setCreateStatus(`Listing updated: ${updated.material}`);
   }
+  async function deleteListing(listingId) {
+    await api.deleteListing(listingId);
+    setCreatedListings((current) => current.filter((item) => item.id !== listingId));
+    state.reload();
+    setCreateStatus("Listing deleted.");
+  }
   async function respondToEnquiry(reference, response) {
     setEnquiryError(""); setEnquiryStatus("");
     try {
       await api.respondToEnquiry(reference, response);
       setEnquiryStatus(`Response sent for ${reference}.`);
-      await enquiryState.reload();
     } catch (requestError) { setEnquiryError(requestError.message); }
+  }
+  async function respondToMaterialRequest(reference, response) {
+    await api.respondToMaterialRequest(reference, response);
   }
   function toggleSaved(listingId) {
     const next = savedIds.includes(listingId) ? savedIds.filter((id) => id !== listingId) : [...savedIds, listingId];
@@ -766,6 +1022,7 @@ function MarketplacePage({ role }) {
   }
   const categories = useMemo(() => state.data ? ["All materials", ...new Set([...createdListings, ...state.data].map((item) => item.material))] : ["All materials"], [state.data, createdListings]);
   const locations = useMemo(() => state.data ? ["All locations", ...new Set([...createdListings, ...state.data].map((item) => item.location))] : ["All locations"], [state.data, createdListings]);
+  if (role === "buyer" && sellerOnlyView) return <Navigate to="/dashboard" replace />;
   return <DataState state={state}>{(listings) => {
     const combinedListings = [
       ...listings.map((item) => createdListings.find((updated) => updated.id === item.id) || item),
@@ -774,8 +1031,8 @@ function MarketplacePage({ role }) {
     const roleListings = role === "seller" ? combinedListings.filter((item) => item.created_by === "seller") : combinedListings.filter((item) => ["Available", "Limited"].includes(item.availability));
     const filtered = roleListings.filter((item) => (category === "All materials" || item.material === category) && (location === "All locations" || item.location === location) && `${item.material} ${item.condition} ${item.location}`.toLowerCase().includes(query.toLowerCase()));
     return <>
-      <PageTitle eyebrow={viewEnquiries ? "SELLER WORKSPACE" : role === "seller" ? "SELLER WORKSPACE" : "CIRCULAR MARKETPLACE"} title={viewEnquiries ? "Buyer Enquiries" : role === "seller" ? "My Listings" : "Materials looking for a next use."} description={viewEnquiries ? "Review and respond to enquiries for your seller-created listings." : role === "seller" ? "Manage your listings or add reusable material recovered from an assessment." : "Browse available reclaimed and surplus materials, compare listings and contact sellers."} action={role === "seller" && !viewEnquiries ? <button className="button button-primary" onClick={() => { setEditingListingId(""); setShowCreate((current) => !current); }}><Plus size={14} /> Add material</button> : null} />
-      {role === "buyer" ? <div className="market-role-links"><Link to="/map"><MapPin size={14} /> Map & nearby resources</Link><Link to="/matches"><Search size={14} /> Material Match</Link></div> : !viewEnquiries && <div className="seller-summary"><span><Store size={15} />{roleListings.length} seller-created demo listings</span><small>Demo role mode only; listings are shared in this prototype and are not account-private.</small></div>}
+      <PageTitle eyebrow={viewEnquiries || viewRequests ? "SELLER WORKSPACE" : role === "seller" ? "SELLER WORKSPACE" : "CIRCULAR MARKETPLACE"} title={viewEnquiries ? "Buyer Enquiries" : viewRequests ? "Open requests" : role === "seller" ? "My Listings" : "Materials looking for a next use."} description={viewEnquiries ? "Review and respond to enquiries and matched requests for your listings." : viewRequests ? "Review buyer requests that do not have a matching listing yet." : role === "seller" ? "Manage your listings or add reusable material recovered from an assessment." : "Browse available reclaimed and surplus materials, compare listings and contact sellers."} action={role === "seller" && !viewEnquiries && !viewRequests ? <button className="button button-primary" onClick={() => { setEditingListingId(""); setShowCreate((current) => !current); }}><Plus size={14} /> Add material</button> : null} />
+      {role === "buyer" ? <div className="market-role-links"><Link to="/map"><MapPin size={14} /> Map & nearby resources</Link><Link to="/matches"><Search size={14} /> Material Match</Link></div> : !viewEnquiries && !viewRequests && <div className="seller-summary"><span><Store size={15} />{roleListings.length} seller-created listings</span><small>Your listing controls apply only to materials owned by your account.</small></div>}
       {showCreate && role === "seller" && <form className="panel create-listing-form" onSubmit={createListing}>
         <div className="panel-heading"><div><h2>{editingListingId ? "Edit material listing" : "Create reusable material listing"}</h2><p>Listing updates are shared with the buyer marketplace and map resource</p></div><span className="step-count">{editingListingId ? "EDIT" : "NEW"}</span></div>
         <div className="create-listing-grid">
@@ -793,7 +1050,7 @@ function MarketplacePage({ role }) {
       </form>}
       {createStatus && <div className="inline-success"><Check size={15} />{createStatus}</div>}
       {role === "buyer" && <div className="market-controls"><label className="search-field"><Search size={16} /><input placeholder="Search materials or condition…" value={query} onChange={(event) => setQuery(event.target.value)} /></label><label className="filter-field"><Filter size={15} /><select value={category} onChange={(event) => setCategory(event.target.value)} aria-label="Filter by material">{categories.map((item) => <option key={item} value={item}>{item}</option>)}</select></label><label className="filter-field"><MapPin size={15} /><select value={location} onChange={(event) => setLocation(event.target.value)} aria-label="Filter by location">{locations.map((item) => <option key={item} value={item}>{item}</option>)}</select></label></div>}
-      {!viewEnquiries && (filtered.length ? <div className="listing-grid">{filtered.map((item) => <ListingCard listing={item} role={role} saved={savedIds.includes(item.id)} onToggleSaved={toggleSaved} onUpdate={updateListing} onEdit={editListing} key={item.id} />)}</div> : <div className="state-card empty-market"><Search size={20} /><strong>{role === "seller" && !roleListings.length ? "No listings yet" : "No matching listings"}</strong><span>{role === "seller" && !roleListings.length ? "Add material to publish a listing that buyers can browse." : "Try another material or location filter."}</span></div>)}
+      {!viewEnquiries && !viewRequests && (filtered.length ? <div className="listing-grid">{filtered.map((item) => <ListingCard listing={item} role={role} authenticated={authenticated} onOpenLogin={onOpenLogin} saved={savedIds.includes(item.id)} onToggleSaved={toggleSaved} onUpdate={updateListing} onEdit={editListing} onDelete={deleteListing} key={item.id} />)}</div> : <div className="state-card empty-market"><Search size={20} /><strong>{role === "seller" && !roleListings.length ? "No listings yet" : "No matching listings"}</strong><span>{role === "seller" && !roleListings.length ? "Add material to publish a listing that buyers can browse." : "Try another material or location filter."}</span></div>)}
       {viewEnquiries && <section className="seller-enquiries"><div className="section-heading"><div><div className="eyebrow">BUYER ACTIVITY</div><h2>Enquiries for your listings</h2></div></div>
         {enquiryStatus && <div className="inline-success"><Check size={15} />{enquiryStatus}</div>}{enquiryError && <p className="inline-error">{enquiryError}</p>}
         <DataState state={enquiryState}>{(enquiries) => {
@@ -802,51 +1059,104 @@ function MarketplacePage({ role }) {
           return ownEnquiries.length ? <div className="enquiry-inbox">{ownEnquiries.map((item) => <EnquiryCard key={item.reference} enquiry={item} onRespond={respondToEnquiry} />)}</div> : <div className="state-card"><span>No enquiries for your listings yet.</span></div>;
         }}</DataState>
       </section>}
-      {!viewEnquiries && <div className="disclaimer"><CircleHelp size={16} /><span><strong>Sample marketplace only.</strong> Availability, prices, locations, and quantities are illustrative, not live offers. Verify details with suppliers before making decisions.</span></div>}
+      {viewEnquiries && <DataState state={requestState}>{(requests) => {
+        const matched = requests.filter((item) => item.listing_id);
+        return <section className="seller-enquiries"><div className="section-heading"><div><div className="eyebrow">MATERIAL MATCH</div><h2>Matched requests</h2></div></div>
+          {matched.length ? <div className="enquiry-inbox">{matched.map((item) => <MaterialRequestCard key={item.reference} request={item} onRespond={respondToMaterialRequest} />)}</div> : <div className="state-card"><span>No matched requests yet.</span></div>}
+        </section>;
+      }}</DataState>}
+      {viewRequests && <DataState state={requestState}>{(requests) => {
+        const open = requests.filter((item) => !item.listing_id);
+        return <section className="seller-enquiries"><div className="section-heading"><div><div className="eyebrow">BUYER ACTIVITY</div><h2>Open requests</h2></div></div>
+          {open.length ? <div className="enquiry-inbox">{open.map((item) => <MaterialRequestCard key={item.reference} request={item} onRespond={respondToMaterialRequest} />)}</div> : <div className="state-card"><span>No open requests yet.</span></div>}
+        </section>;
+      }}</DataState>}
+      {!viewEnquiries && !viewRequests && <div className="disclaimer"><CircleHelp size={16} /><span><strong>Sample marketplace only.</strong> Availability, prices, locations, and quantities are illustrative, not live offers. Verify details with suppliers before making decisions.</span></div>}
     </>;
   }}</DataState>;
 }
 
-function ListingCard({ listing, role, saved, onToggleSaved, onUpdate, onEdit }) {
-  if (role === "seller") return <SellerListingCard listing={listing} onUpdate={onUpdate} onEdit={onEdit} />;
-  return <article className="listing-card"><Link className="listing-card-link" to={`/marketplace/${listing.id}`}><div className="listing-photo"><img src={listing.image} alt={listing.material} loading="lazy" /><span className="availability">{listing.availability}</span><span className="listing-arrow"><ArrowRight size={15} /></span></div><div className="listing-copy"><div className="listing-category">{listing.material}</div><h2>{listing.material}</h2><div className="listing-quantity">{listing.quantity} {listing.unit}<span>·</span><MapPin size={12} />{listing.location}</div><div className="listing-bottom"><span className="condition-tag">{listing.condition}</span><strong>₹{listing.price}<small> / {listing.price_unit}</small></strong></div></div></Link><button className={`save-listing ${saved ? "saved" : ""}`} onClick={() => onToggleSaved(listing.id)} aria-label={saved ? "Unsave material" : "Save material"}><Bookmark size={14} />{saved ? "Saved" : "Save material"}</button></article>;
+function ListingCard({ listing, role, authenticated, onOpenLogin, saved, onToggleSaved, onUpdate, onEdit, onDelete }) {
+  if (role === "seller") return <SellerListingCard listing={listing} onUpdate={onUpdate} onEdit={onEdit} onDelete={onDelete} />;
+  return <article className="listing-card"><Link className="listing-card-link" to={`/marketplace/${listing.id}`}><div className="listing-photo"><img src={listing.image} alt={listing.material} loading="lazy" /><span className="availability">{listing.availability}</span><span className="listing-arrow"><ArrowRight size={15} /></span></div><div className="listing-copy"><div className="listing-category">{listing.material}</div><h2>{listing.material}</h2><div className="listing-quantity">{listing.quantity} {listing.unit}<span>·</span><MapPin size={12} />{listing.location}</div><div className="listing-bottom"><span className="condition-tag">{listing.condition}</span><strong>₹{listing.price}<small> / {listing.price_unit}</small></strong></div></div></Link><button className={`save-listing ${saved ? "saved" : ""}`} onClick={() => onToggleSaved(listing.id)} aria-label={saved ? "Unsave material" : "Save material"}><Bookmark size={14} />{saved ? "Saved" : "Save material"}</button>{!authenticated && <button className="listing-login-link" onClick={onOpenLogin}>Log in to enquire</button>}</article>;
 }
 
-function SellerListingCard({ listing, onUpdate, onEdit }) {
+function SellerListingCard({ listing, onUpdate, onEdit, onDelete }) {
   const [quantity, setQuantity] = useState(listing.quantity);
   const [availability, setAvailability] = useState(listing.availability);
   const [error, setError] = useState("");
+  async function deleteOwnListing() {
+    setError("");
+    try { await onDelete(listing.id); }
+    catch (requestError) { setError(requestError.message); }
+  }
   async function saveChanges() {
     setError("");
     try {
       await onUpdate(listing.id, { ...listing, quantity: Number(quantity), availability });
     } catch (requestError) { setError(requestError.message); }
   }
-  return <article className="listing-card seller-listing"><Link className="listing-card-link" to={`/marketplace/${listing.id}`}><div className="listing-photo"><img src={listing.image} alt={listing.material} loading="lazy" /><span className="availability">{listing.availability}</span></div><div className="listing-copy"><div className="listing-category">YOUR LISTING</div><h2>{listing.material}</h2><div className="listing-quantity">{listing.quantity} {listing.unit}<span>·</span><MapPin size={12} />{listing.location}</div><div className="listing-bottom"><span className="condition-tag">{listing.condition}</span><strong>₹{listing.price}<small> / {listing.price_unit}</small></strong></div></div></Link><div className="seller-listing-controls"><label>Quantity<input type="number" min="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label><label>Availability<select value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="Available">Available</option><option value="Limited">Limited</option><option value="On hold">On hold</option><option value="Unavailable">Unavailable</option></select></label><button className="button button-secondary" onClick={saveChanges}>Save quantity & availability</button><button className="button button-outline" onClick={() => onEdit(listing)}>Edit listing details</button>{error && <p className="inline-error">{error}</p>}</div></article>;
+  return <article className="listing-card seller-listing"><Link className="listing-card-link" to={`/marketplace/${listing.id}`}><div className="listing-photo"><img src={listing.image} alt={listing.material} loading="lazy" /><span className="availability">{listing.availability}</span></div><div className="listing-copy"><div className="listing-category">YOUR LISTING</div><h2>{listing.material}</h2><div className="listing-quantity">{listing.quantity} {listing.unit}<span>·</span><MapPin size={12} />{listing.location}</div><div className="listing-bottom"><span className="condition-tag">{listing.condition}</span><strong>₹{listing.price}<small> / {listing.price_unit}</small></strong></div></div></Link><div className="seller-listing-controls"><label>Quantity<input type="number" min="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label><label>Availability<select value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="Available">Available</option><option value="Limited">Limited</option><option value="On hold">On hold</option><option value="Unavailable">Unavailable</option></select></label><button className="button button-secondary" onClick={saveChanges}>Save quantity & availability</button><button className="button button-outline" onClick={() => onEdit(listing)}>Edit listing details</button><button className="button button-outline" onClick={deleteOwnListing}>Delete listing</button>{error && <p className="inline-error">{error}</p>}</div></article>;
 }
 
 function EnquiryCard({ enquiry, onRespond }) {
   const [response, setResponse] = useState(enquiry.seller_response || "");
   const [error, setError] = useState("");
+  const responseEdited = useRef(false);
+  useEffect(() => {
+    if (!responseEdited.current) setResponse(enquiry.seller_response || "");
+  }, [enquiry.seller_response]);
   async function submitResponse(event) {
     event.preventDefault(); setError("");
     try { await onRespond(enquiry.reference, response); }
     catch (requestError) { setError(requestError.message); }
   }
-  return <article className="enquiry-card"><div className="enquiry-meta"><strong>{enquiry.listing?.material || "Material enquiry"}</strong><span>{enquiry.reference} · {enquiry.status}</span></div><p><strong data-no-translate>{enquiry.name}</strong> · <span data-no-translate>{enquiry.email}</span></p><p data-no-translate={enquiry.message ? "true" : undefined}>{enquiry.message || "No message included."}</p>{enquiry.seller_response && <div className="enquiry-response"><strong>Your response:</strong> <span data-no-translate>{enquiry.seller_response}</span></div>}<form onSubmit={submitResponse}><label>Reply<textarea required maxLength="1000" rows="2" value={response} onChange={(event) => setResponse(event.target.value)} placeholder="Write a response to the buyer" /></label><button className="button button-secondary" type="submit">{enquiry.seller_response ? "Update response" : "Send response"}</button>{error && <p className="inline-error">{error}</p>}</form></article>;
+  return <article className="enquiry-card"><div className="enquiry-meta"><strong>{enquiry.listing?.material || "Material enquiry"}</strong><span>{enquiry.reference} · {enquiry.status}</span></div><p><strong data-no-translate>{enquiry.name}</strong> · <span data-no-translate>{enquiry.email}</span></p><p data-no-translate={enquiry.message ? "true" : undefined}>{enquiry.message || "No message included."}</p>{enquiry.seller_response && <div className="enquiry-response"><strong>Your response:</strong> <span data-no-translate>{enquiry.seller_response}</span></div>}<form onSubmit={submitResponse}><label>Reply<textarea required maxLength="1000" rows="2" value={response} onChange={(event) => { responseEdited.current = true; setResponse(event.target.value); }} placeholder="Write a response to the buyer" /></label><button className="button button-secondary" type="submit">{enquiry.seller_response ? "Update response" : "Send response"}</button>{error && <p className="inline-error">{error}</p>}</form></article>;
 }
 
-function ListingPage({ role }) {
+function MaterialRequestCard({ request, onRespond }) {
+  const [response, setResponse] = useState(request.seller_response || "");
+  const [error, setError] = useState("");
+  const [sent, setSent] = useState(false);
+  const responseEdited = useRef(false);
+  useEffect(() => {
+    if (!responseEdited.current) setResponse(request.seller_response || "");
+  }, [request.seller_response]);
+  async function submitResponse(event) {
+    event.preventDefault();
+    setError("");
+    try {
+      await onRespond(request.reference, response);
+      setSent(true);
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  }
+  return <article className="enquiry-card">
+    <div className="enquiry-meta"><strong>{request.material}</strong><span>{request.reference} · {request.status}</span></div>
+    <p><strong><span>{request.quantity}</span><span> </span><span>{request.unit}</span></strong><span> · </span><span>{request.location || "Any location"}</span></p>
+    {request.listing && <div className="enquiry-response"><strong>Matched listing:</strong> {request.listing.material} · {request.listing.quantity} {request.listing.unit} · {request.listing.location}</div>}
+    <p><strong>Buyer:</strong> <span data-no-translate>{request.buyer_email}</span></p>
+    {request.seller_response && <div className="enquiry-response"><strong>Your response:</strong> <span data-no-translate>{request.seller_response}</span></div>}
+    <form onSubmit={submitResponse}>
+      <label>Reply<textarea required maxLength="1000" rows="2" value={response} onChange={(event) => { responseEdited.current = true; setResponse(event.target.value); }} placeholder="Write a response to the buyer" /></label>
+      <button className="button button-secondary" type="submit">{request.seller_response ? "Update response" : "Send response"}</button>
+      {sent && <span className="inline-success"><Check size={14} />Response sent</span>}
+      {error && <p className="inline-error">{error}</p>}
+    </form>
+  </article>;
+}
+
+function ListingPage({ role, user, onOpenLogin }) {
   const { listingId } = useParams();
   const state = useApi(() => api.listing(listingId), [listingId]);
-  const [form, setForm] = useState({ name: "", email: "", message: "" });
+  const [form, setForm] = useState({ name: user?.full_name || "", email: user?.email || "", message: "" });
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   async function sendEnquiry(event, listing) {
     event.preventDefault(); setStatus(""); setError("");
     try {
       const result = await api.enquiry({ listing_id: listing.id, ...form });
-      saveBuyerEnquiryReference(result.reference);
       setStatus(`${result.message} Reference: ${result.reference}`);
       setForm({ name: "", email: "", message: "" });
     } catch (requestError) { setError(requestError.message); }
@@ -854,7 +1164,7 @@ function ListingPage({ role }) {
   return <DataState state={state}>{(listing) => <>
     <div className="breadcrumbs"><Link to="/marketplace">Marketplace</Link><ChevronRight size={13} /><span>{listing.material}</span></div>
     <PageTitle eyebrow={role === "buyer" ? "BUYER MATERIAL DETAILS" : "SHARED MATERIAL DETAILS"} title={listing.material} description={`${listing.location} · ${listing.availability}`} action={<span className="sample-label large">DEMO LISTING</span>} />
-    <div className="listing-detail-grid"><div className="panel listing-detail-image"><img src={listing.image} alt={listing.material} /><div className="detail-description"><h2>Material details</h2><p data-no-translate={listing.created_by === "seller" ? "true" : undefined}>{listing.description}</p><div className="quality-note"><ShieldCheck size={15} /><span><strong>Verify before reuse</strong>{listing.condition}</span></div></div></div><div className="panel listing-facts"><div className="eyebrow">ILLUSTRATIVE DETAILS</div><div className="fact-row"><span>Available quantity</span><strong>{listing.quantity} {listing.unit}</strong></div><div className="fact-row"><span>Condition</span><strong>{listing.condition}</strong></div><div className="fact-row"><span>Location</span><strong>{listing.location}</strong></div><div className="fact-row"><span>Indicative price</span><strong>₹{listing.price} / {listing.price_unit}</strong></div><div className="listing-notice">Sample listing only. No confirmed seller, inventory, or real transaction.</div>{role === "buyer" ? <form className="enquiry-form" onSubmit={(event) => sendEnquiry(event, listing)}><h2>Send a sample enquiry</h2><label>Your name<input required maxLength="100" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label>Email address<input required type="email" maxLength="254" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label><label>Message<textarea rows="3" maxLength="1000" value={form.message} onChange={(event) => setForm({ ...form, message: event.target.value })} placeholder="Ask about dimensions, condition, or availability" /></label><button className="button button-primary" type="submit">Send enquiry <ArrowRight size={15} /></button>{status && <div className="inline-success"><Check size={15} />{status}</div>}{error && <p className="inline-error">{error}</p>}</form> : listing.created_by === "seller" ? <Link className="button button-secondary listing-manage-link" to="/marketplace">Manage in My Listings <ArrowRight size={14} /></Link> : <div className="listing-notice">Seller mode is for assessment and listing management. Buyer enquiry actions are available in Buyer Mode.</div>}</div></div>
+    <div className="listing-detail-grid"><div className="panel listing-detail-image"><img src={listing.image} alt={listing.material} /><div className="detail-description"><h2>Material details</h2><p data-no-translate={listing.created_by === "seller" ? "true" : undefined}>{listing.description}</p><div className="quality-note"><ShieldCheck size={15} /><span><strong>Verify before reuse</strong>{listing.condition}</span></div></div></div><div className="panel listing-facts"><div className="eyebrow">ILLUSTRATIVE DETAILS</div><div className="fact-row"><span>Available quantity</span><strong>{listing.quantity} {listing.unit}</strong></div><div className="fact-row"><span>Condition</span><strong>{listing.condition}</strong></div><div className="fact-row"><span>Location</span><strong>{listing.location}</strong></div><div className="fact-row"><span>Indicative price</span><strong>₹{listing.price} / {listing.price_unit}</strong></div><div className="listing-notice">Demo listing only. Seller and inventory are not independently verified; no real transaction.</div>{role === "buyer" ? user ? <form className="enquiry-form" onSubmit={(event) => sendEnquiry(event, listing)}><h2>Send a sample enquiry</h2><label>Your name<input required maxLength="100" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label>Email address<input required type="email" maxLength="254" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label><label>Message<textarea rows="3" maxLength="1000" value={form.message} onChange={(event) => setForm({ ...form, message: event.target.value })} placeholder="Ask about dimensions, condition, or availability" /></label><button className="button button-primary" type="submit">Send enquiry <ArrowRight size={15} /></button>{status && <div className="inline-success"><Check size={15} />{status}</div>}{error && <p className="inline-error">{error}</p>}</form> : <div className="listing-notice"><p>Log in as a buyer to send an enquiry.</p><button className="button button-primary" onClick={onOpenLogin}>Login</button></div> : listing.created_by === "seller" ? <Link className="button button-secondary listing-manage-link" to="/marketplace">Manage in My Listings <ArrowRight size={14} /></Link> : <div className="listing-notice">Seller mode is for assessment and listing management. Buyer enquiry actions are available in Buyer Mode.</div>}</div></div>
   </>}</DataState>;
 }
 
@@ -948,14 +1258,27 @@ function MapPage() {
 }
 
 function MaterialMatchPage() {
-  const [form, setForm] = useState({ material: "Bricks", quantity: 300, location: "Vasai", condition: "Good / Reusable" });
+  const [form, setForm] = useState({
+    material_id: "brick",
+    material: "Bricks",
+    quantity: 300,
+    unit: "pieces",
+    location: "Vasai, Maharashtra",
+    condition: "Any"
+  });
   const [matches, setMatches] = useState(null);
   const [error, setError] = useState("");
+  const [requestStatus, setRequestStatus] = useState("");
   const [searching, setSearching] = useState(false);
+  const [requesting, setRequesting] = useState("");
+  const materialOptions = [
+    ["brick", "Bricks"], ["wood", "Wood"], ["concrete", "Concrete"],
+    ["metal", "Metal"], ["plastic", "Plastic"], ["brick_tile", "Tiles"]
+  ];
 
   async function search(event) {
     event.preventDefault();
-    setSearching(true); setError("");
+    setSearching(true); setError(""); setRequestStatus("");
     try {
       setMatches(await api.materialMatches(form));
     } catch (requestError) {
@@ -965,27 +1288,42 @@ function MaterialMatchPage() {
     }
   }
 
+  async function createRequest(listingId = null) {
+    setRequesting(listingId || "open");
+    setError(""); setRequestStatus("");
+    try {
+      const request = await api.createMaterialRequest({ ...form, listing_id: listingId });
+      setRequestStatus(request.status === "Matched" ? "Matched request sent." : "Open request saved.");
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setRequesting("");
+    }
+  }
+
   return <>
     <PageTitle eyebrow="BUYER REQUIREMENTS" title="Material Match" description="Use simple demo rules to compare buyer requirements with shared marketplace listings." action={<span className="sample-label large">RULE-BASED MATCHING</span>} />
     <div className="match-layout">
       <section className="panel match-form">
         <div className="panel-heading"><div><h2>Buyer requirements</h2><p>Find a potential next use for reusable materials</p></div><BadgeCheck size={18} /></div>
         <form onSubmit={search}>
-          <label>Required material<select value={form.material} onChange={(event) => setForm({ ...form, material: event.target.value })}><option value="Bricks">Bricks</option><option value="Wood">Wood</option><option value="Concrete">Concrete</option><option value="Metal">Metal</option><option value="Plastic">Plastic</option><option value="Tiles">Tiles</option></select></label>
+          <label>Required material<select value={form.material_id} onChange={(event) => { const option = materialOptions.find(([id]) => id === event.target.value); setForm({ ...form, material_id: event.target.value, material: option[1] }); }}>{materialOptions.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
           <label>Required quantity<input type="number" min="1" value={form.quantity} onChange={(event) => setForm({ ...form, quantity: Number(event.target.value) })} /></label>
-          <label>Preferred location<select value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })}><option value="Vasai">Vasai</option><option value="Virar">Virar</option><option value="Nalasopara">Nalasopara</option><option value="Pune">Pune</option><option value="Mumbai">Mumbai</option><option value="Nashik">Nashik</option></select></label>
-          <label>Acceptable condition<select value={form.condition} onChange={(event) => setForm({ ...form, condition: event.target.value })}><option value="Good / Reusable">Good / Reusable</option><option value="Mixed">Mixed</option><option value="Any">Any</option></select></label>
+          <label>Unit<select value={form.unit} onChange={(event) => setForm({ ...form, unit: event.target.value })}><option value="pieces">pieces</option><option value="kg">kg</option><option value="tonnes">tonnes</option><option value="cubic metres">cubic metres</option></select></label>
+          <label>Preferred location<select value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })}><option value="Vasai, Maharashtra">Vasai</option><option value="Virar, Maharashtra">Virar</option><option value="Nalasopara, Maharashtra">Nalasopara</option><option value="Pune, Maharashtra">Pune</option><option value="Mumbai, Maharashtra">Mumbai</option><option value="Nashik, Maharashtra">Nashik</option></select></label>
+          <label>Acceptable condition<select value={form.condition} onChange={(event) => setForm({ ...form, condition: event.target.value })}><option value="Any">Any</option><option value="Good / Reusable">Good / Reusable</option><option value="Mixed">Mixed</option></select></label>
           <button className="button button-primary" type="submit" disabled={searching}>{searching ? "Matching…" : "Find sample matches"} <ArrowRight size={14} /></button>
         </form>
       </section>
       <section className="panel match-results">
         <div className="panel-heading"><div><h2>Potential matches</h2><p>Compatibility is determined by demo rules, not AI</p></div>{matches && <span className="detected-count">{matches.length} found</span>}</div>
         {error && <p className="inline-error">{error}</p>}
+        {requestStatus && <div className="inline-success"><Check size={15} />{requestStatus}</div>}
         {matches === null && <div className="state-card"><BadgeCheck size={18} /><strong>Enter requirements and run a search</strong></div>}
-        {matches && !matches.length && <div className="state-card empty-market"><Search size={20} /><strong>No suitable demo listing found</strong><span>Try a lower quantity or another location.</span></div>}
+        {matches && !matches.length && <div className="state-card empty-market"><Search size={20} /><strong>No matching material and unit found</strong><span>Save an open request so the seller can respond or match it to a later listing.</span><button className="button button-primary" disabled={Boolean(requesting || requestStatus)} onClick={() => createRequest()}>{requesting === "open" ? "Saving request…" : "Save Open request"} <ArrowRight size={14} /></button></div>}
         {matches && matches.length > 0 && <div className="match-grid">{matches.map((item) => <article className="match-card" key={item.id}>
           <img src={item.image} alt={item.material} />
-          <div className="match-card-body"><div className="eyebrow">MATCH SCORE {item.match_score}/4</div><h3>{item.material}</h3><p>{item.quantity} {item.unit} · {item.location}</p><div className="match-condition">{item.condition}</div><strong>₹{item.price} / {item.price_unit}</strong><p className="match-explanation">{item.match_explanation}</p><div className="match-actions"><Link className="button button-outline" to={`/marketplace/${item.id}`}>View Listing</Link><Link className="button button-primary" to={`/marketplace/${item.id}`}>Send Enquiry</Link></div></div>
+          <div className="match-card-body"><div className="match-badges"><div className="eyebrow">MATCH SCORE {item.match_score}/4</div>{item.same_city && <span className="match-city-badge">Same city</span>}</div><h3>{item.material}</h3><p><span>{item.quantity}</span><span> </span><span>{item.unit}</span><span> · </span><span>{item.location}</span></p><div className="match-condition">{item.condition}</div><strong>₹{item.price} / {item.price_unit}</strong><p className="match-explanation"><span>{item.partial_coverage ? "Quantity only partly covers the request" : "Quantity covers the request"}</span><small><span>Available quantity</span><span>: </span><span>{item.quantity}</span><span> </span><span>{item.unit}</span><span> / </span><span>Required quantity</span><span>: </span><span>{form.quantity}</span><span> </span><span>{form.unit}</span></small></p><div className="match-actions"><Link className="button button-outline" to={`/marketplace/${item.id}`}>View Listing</Link><button className="button button-primary" disabled={Boolean(requesting || requestStatus)} onClick={() => createRequest(item.id)}>{requesting === item.id ? "Sending…" : "Send matched request"}</button></div></div>
         </article>)}</div>}
       </section>
     </div>
@@ -1037,14 +1375,14 @@ function AboutPage() {
     ["02", "AI-based material detection", "Planned future capability. This prototype does not run a model; sample scans have fixed illustrative outputs."],
     ["03", "Record material quantities", "Review counts separately from predefined or manually entered kg, tonnes, cubic metres, or piece quantities."],
     ["04", "Explore recovery routes", "See preliminary reuse and recycling suggestions alongside the quality checks they require."],
-    ["05", "Find a next use", "Browse example marketplace listings and simulate an enquiry—no seller is contacted."]
+    ["05", "Find a next use", "Browse example marketplace listings and send a demo enquiry to the seller inbox; no external seller is contacted."]
   ];
   return <>
-    <PageTitle eyebrow="ABOUT BUILDCYCLE" title="A practical path from debris to resource." description="BuildCycle is a proposed digital workflow for construction and demolition material recovery." />
-    <section className="about-hero"><div><div className="eyebrow">THE OPPORTUNITY</div><h2>Keep useful materials in circulation.</h2><p>Construction and demolition work produces diverse materials. BuildCycle sketches how teams might identify streams, record quantities, explore safe reuse pathways, and discover potential material matches in one place.</p></div></section>
+    <PageTitle eyebrow="About PunarNirmaan" title="A practical path from debris to resource." description="PunarNirmaan is a proposed digital workflow for construction and demolition material recovery." />
+    <section className="about-hero"><div><div className="eyebrow">THE OPPORTUNITY</div><h2>Keep useful materials in circulation.</h2><p>Construction and demolition work produces diverse materials. PunarNirmaan sketches how teams might identify streams, record quantities, explore safe reuse pathways, and discover potential material matches in one place.</p></div></section>
     <div className="section-heading"><div><div className="eyebrow">HOW IT WORKS</div><h2>From site image to circular opportunity.</h2></div></div>
     <section className="workflow">{steps.map(([number, title, text], index) => <article className="workflow-step" key={number}><span className={`workflow-number ${index === 1 ? "planned" : ""}`}>{number}</span><div><h3>{title}{index === 1 && <> <span className="planned-tag">PLANNED</span></>}</h3><p>{text}</p></div>{index < steps.length - 1 && <span className="workflow-line" />}</article>)}</section>
-    <div className="about-status"><span className="status-indicator" /><div><strong>Current stage: interactive evaluation prototype</strong><p>Frontend journeys, fixed JSON sample records, quantity editing, educational recommendations, listing search, and simulated enquiries are available. Machine learning, authentication, user history, live inventory, payments, and logistics are not implemented.</p></div></div>
+    <div className="about-status"><span className="status-indicator" /><div><strong>Current stage: interactive evaluation prototype</strong><p>Frontend journeys, fixed JSON sample records, quantity editing, educational recommendations, listing search, demo login, and buyer-seller inboxes are available. Machine learning, secure authentication, persistent user history, live inventory, payments, and logistics are not implemented.</p></div></div>
   </>;
 }
 

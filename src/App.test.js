@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { translateText } from "./i18n.js";
 
-describe("BuildCycle demo shell", () => {
+describe("PunarNirmaan prototype shell", () => {
   it("defines the demo validation contract", () => {
     expect(["JPG", "JPEG", "PNG"]).toContain("PNG");
   });
@@ -9,6 +9,41 @@ describe("BuildCycle demo shell", () => {
   it("translates shared interface text into Hindi and Marathi", () => {
     expect(translateText("Explore Marketplace", "hi")).toBe("बाज़ार देखें");
     expect(translateText("Explore Marketplace", "mr")).toBe("बाजारपेठ पाहा");
+  });
+
+  it("translates the new branding and login labels", () => {
+    expect(translateText("PunarNirmaan", "hi")).toBe("पुनर्निर्माण");
+    expect(translateText("PunarNirmaan", "mr")).toBe("पुनर्निर्माण");
+    expect(translateText("Yesterday's debris, tomorrow's building.", "hi"))
+      .toBe("बीते कल का मलबा, आने वाले कल की इमारत।");
+    expect(translateText("Yesterday's debris, tomorrow's building.", "mr"))
+      .toBe("कालचा मलबा, उद्याची इमारत.");
+    expect(translateText("PunarNirmaan — Rebuilding again", "mr"))
+      .toBe("पुनर्निर्माण — पुन्हा उभारणी");
+    expect(translateText("PunarNirmaan helps identify, quantify, reuse and recycle construction and demolition waste.", "hi"))
+      .toBe("पुनर्निर्माण निर्माण और तोड़-फोड़ के अपशिष्ट की पहचान, मात्रा निर्धारण, पुनः उपयोग और पुनर्चक्रण में मदद करता है।");
+    expect(translateText("You have already signed up with this email. Please log in.", "mr"))
+      .toBe("या ईमेलसह तुम्ही आधीच साइन अप केले आहे. कृपया लॉग इन करा.");
+    expect(translateText("This account is registered as a Seller. Please choose Seller to log in.", "hi"))
+      .toBe("यह खाता विक्रेता के रूप में पंजीकृत है। कृपया लॉग इन करने के लिए विक्रेता चुनें।");
+    expect(translateText("Loading your account…", "mr")).toBe("तुमचे खाते लोड होत आहे…");
+    expect(translateText("Name", "hi")).toBe("नाम");
+    expect(translateText("Email", "mr")).toBe("ईमेल");
+    expect(translateText("Create Account", "mr")).toBe("खाते तयार करा");
+    expect(translateText("Remember Me", "hi")).toBe("मुझे याद रखें");
+    expect(translateText("Login page", "mr")).toBe("लॉगिन पृष्ठ");
+    expect(translateText("Choose your role", "hi")).toBe("अपनी भूमिका चुनें");
+    expect(translateText("Continue", "mr")).toBe("पुढे जा");
+  });
+
+  it("translates buyer-seller request labels", () => {
+    expect(translateText("Any location", "mr")).toBe("कोणतेही स्थान");
+    expect(translateText("Response sent", "hi")).toBe("जवाब भेजा गया");
+    expect(translateText("REQ-ABC123 · Matched", "hi")).toBe("REQ-ABC123 · मिलान हुआ");
+    expect(translateText("Quantity only partly covers the request", "mr"))
+      .toBe("प्रमाण विनंतीचा फक्त काही भाग पूर्ण करते");
+    expect(translateText("Demo enquiry sent to the seller inbox; no external message was sent. Reference: ENQ-ABC123", "hi"))
+      .toBe("डेमो पूछताछ विक्रेता के इनबॉक्स में भेजी गई; कोई बाहरी संदेश नहीं भेजा गया। संदर्भ: ENQ-ABC123");
   });
 
   it("preserves surrounding whitespace and dynamic IDs in translated messages", () => {

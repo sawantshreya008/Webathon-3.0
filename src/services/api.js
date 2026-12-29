@@ -1,13 +1,27 @@
 async function request(path, options = {}) {
-  const response = await fetch(path, options);
+  const headers = new Headers(options.headers || {});
+  const response = await fetch(path, { ...options, headers, credentials: "include" });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(body.detail || `Request failed (${response.status})`);
+    const error = new Error(body.detail || `Request failed (${response.status})`);
+    error.status = response.status;
+    throw error;
   }
   return body;
 }
 
+const jsonRequest = (path, method, payload) => request(path, {
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(payload)
+});
+
 export const api = {
+  login: (payload) => jsonRequest("/api/auth/login", "POST", payload),
+  signup: (payload) => jsonRequest("/api/auth/signup", "POST", payload),
+  currentUser: () => request("/api/auth/me"),
+  updateProfile: (payload) => jsonRequest("/api/auth/me", "PUT", payload),
+  logout: () => request("/api/auth/logout", { method: "POST" }),
   dashboard: () => request("/api/dashboard"),
   samples: () => request("/api/samples"),
   analysis: (sampleId) => request(`/api/analysis/${encodeURIComponent(sampleId)}`),
@@ -37,6 +51,7 @@ export const api = {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload)
   }),
+  deleteListing: (listingId) => request(`/api/listings/${encodeURIComponent(listingId)}`, { method: "DELETE" }),
   mapLocations: () => request("/api/map/locations"),
   mapSummary: () => request("/api/map/summary"),
   materialMatches: (payload) => request("/api/matches/search", {
@@ -57,6 +72,17 @@ export const api = {
   }),
   enquiries: () => request("/api/enquiries"),
   respondToEnquiry: (reference, response) => request(`/api/enquiries/${encodeURIComponent(reference)}/respond`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ response })
+  }),
+  materialRequests: () => request("/api/requests"),
+  createMaterialRequest: (payload) => request("/api/requests", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  }),
+  respondToMaterialRequest: (reference, response) => request(`/api/requests/${encodeURIComponent(reference)}/respond`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ response })

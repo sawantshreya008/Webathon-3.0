@@ -1,4 +1,42 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field, StrictBool
+from pydantic import field_validator
+
+
+class AuthLogin(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=256)
+    role: str = Field(pattern="^(buyer|seller)$")
+    remember_me: StrictBool = False
+
+
+class AuthSignup(BaseModel):
+    full_name: str = Field(min_length=1, max_length=100)
+    email: EmailStr
+    phone_number: str = Field(min_length=7, max_length=20, pattern=r"^[+0-9() .-]+$")
+    password: str = Field(min_length=8, max_length=256)
+    role: str = Field(pattern="^(buyer|seller)$")
+    terms_accepted: StrictBool
+
+    @field_validator("full_name", "phone_number")
+    @classmethod
+    def strip_required_values(cls, value: str):
+        value = value.strip()
+        if not value:
+            raise ValueError("This field cannot be blank.")
+        return value
+
+
+class ProfileUpdate(BaseModel):
+    full_name: str = Field(min_length=1, max_length=100)
+    phone_number: str = Field(min_length=7, max_length=20, pattern=r"^[+0-9() .-]+$")
+
+    @field_validator("full_name", "phone_number")
+    @classmethod
+    def strip_required_values(cls, value: str):
+        value = value.strip()
+        if not value:
+            raise ValueError("This field cannot be blank.")
+        return value
 
 
 class EnquiryRequest(BaseModel):
@@ -9,6 +47,28 @@ class EnquiryRequest(BaseModel):
 
 
 class EnquiryReply(BaseModel):
+    response: str = Field(min_length=1, max_length=1000)
+
+
+class MaterialMatchRequest(BaseModel):
+    material_id: str = Field(min_length=1)
+    material: str = Field(min_length=1, max_length=120)
+    quantity: float = Field(gt=0)
+    unit: str = Field(min_length=1, max_length=30)
+    location: str = Field(default="", max_length=120)
+    condition: str = Field(default="Any", max_length=200)
+
+
+class MaterialRequestCreate(BaseModel):
+    material_id: str = Field(min_length=1)
+    material: str = Field(min_length=1, max_length=120)
+    quantity: float = Field(gt=0)
+    unit: str = Field(min_length=1, max_length=30)
+    location: str = Field(default="", max_length=120)
+    listing_id: str | None = None
+
+
+class MaterialRequestReply(BaseModel):
     response: str = Field(min_length=1, max_length=1000)
 
 
