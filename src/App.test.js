@@ -1,9 +1,35 @@
 import { describe, expect, it } from "vitest";
 import { translateText } from "./i18n.js";
+import { detectionRegionsBySample, getWasteImage, getWasteSample, wasteSamples } from "./data/wasteSamples.js";
 
 describe("PunarNirmaan prototype shell", () => {
   it("defines the demo validation contract", () => {
     expect(["JPG", "JPEG", "PNG"]).toContain("PNG");
+  });
+
+  it("maps each sample to a local photo and bounded photo-specific regions", () => {
+    const sampleIds = Object.keys(wasteSamples);
+    expect(sampleIds).toHaveLength(4);
+    sampleIds.forEach((sampleId) => {
+      expect(wasteSamples[sampleId].image).toMatch(/waste-sample-[1-4]\.jpg/);
+      const regions = detectionRegionsBySample[sampleId];
+      expect(regions.length).toBeGreaterThan(0);
+      regions.forEach(({ left, top, width, height }) => {
+        expect(left).toBeGreaterThanOrEqual(0);
+        expect(top).toBeGreaterThanOrEqual(0);
+        expect(left + width).toBeLessThanOrEqual(100);
+        expect(top + height).toBeLessThanOrEqual(100);
+      });
+    });
+  });
+
+  it("keeps sample identity for workflow images and preserves unrelated image fallbacks", () => {
+    const sample = getWasteSample({ id: "sample-timber-salvage", location: "Mumbai, Maharashtra" });
+    expect(sample.name).toBe("Stacked timber salvage");
+    expect(sample.location).toBe("Mumbai, Maharashtra");
+    expect(sample.image).toBe(getWasteImage("sample-timber-salvage"));
+    expect(getWasteImage("unknown-sample", "/images/original-listing.jpg")).toBe("/images/original-listing.jpg");
+    expect(new Set(Object.values(wasteSamples).map(({ image }) => image)).size).toBe(4);
   });
 
   it("translates shared interface text into Hindi and Marathi", () => {

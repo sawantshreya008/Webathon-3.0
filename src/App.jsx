@@ -11,6 +11,7 @@ import L from "leaflet";
 import logoUrl from "./assets/punarnirmaan-logo.png";
 import { api } from "./services/api.js";
 import { getInitialLanguage, translateText } from "./i18n.js";
+import { detectionRegionsBySample, getWasteImage, getWasteSample } from "./data/wasteSamples.js";
 
 const homeNavigation = { to: "/", label: "Home", icon: Home, end: true };
 const publicNavigation = [
@@ -734,14 +735,17 @@ function AnalysisPage() {
     }
   }
 
-  return <DataState state={state}>{(samples) => <>
+  return <DataState state={state}>{(samples) => {
+    const displaySamples = samples.map(getWasteSample);
+    return <>
     <PageTitle eyebrow="WASTE ANALYSIS" title="Explore a sample scan" description="Choose a predefined site image to see its fixed sample result, or preview your own image in demo mode." />
     <div className="analysis-layout">
-      <section className="panel sample-picker"><div className="panel-heading"><div><h2>1. Choose a sample image</h2><p>Each image is paired with its own predefined analysis.</p></div><span className="step-count">01</span></div><div className="sample-grid">{samples.map((sample) => <button key={sample.id} className={`sample-card ${selectedDemo === sample.id ? "selected" : ""}`} onClick={() => setSelectedDemo(sample.id)}><div className="sample-photo"><img src={sample.image} alt={sample.name} /><span className="photo-tag">DEMO PHOTO</span><span className="selection-check"><Check size={13} /></span></div><span className="sample-card-copy"><strong>{sample.name}</strong><small>{sample.description}</small><span><MapPin size={12} />{sample.location}</span></span></button>)}</div><button className="button button-primary analyze-button" onClick={openSample}>Analyze with AI <ArrowRight size={16} /></button></section>
-      <section className="panel upload-panel"><div className="panel-heading"><div><h2>2. Preview your own image</h2><p>Upload is validated locally and by the demo API.</p></div><span className="step-count">02</span></div><label className={`drop-zone ${preview ? "has-preview" : ""}`}><input type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" onChange={chooseFile} /><span className="drop-copy"><span className="drop-icon"><Upload size={19} /></span><strong>Choose a site image</strong><small>JPG or PNG · up to 10 MB</small></span>{preview && <img className="upload-preview" src={preview} alt="Your selected image preview" />}</label>{file && <div className="file-line"><FileImage size={14} /><span>{file.name} · {(file.size / 1024 / 1024).toFixed(2)} MB</span><button aria-label="Remove image" onClick={() => { setFile(null); setPreview(""); setUploadMessage(""); }}> <X size={14} /></button></div>}<div className="demo-select"><label htmlFor="demo-result">Demo result to explore</label><select id="demo-result" value={selectedDemo} onChange={(event) => setSelectedDemo(event.target.value)}>{samples.map((sample) => <option value={sample.id} key={sample.id}>{sample.name}</option>)}</select></div><button className="button button-outline upload-action" disabled={!file || uploading} onClick={submitUpload}>{uploading ? "Validating image…" : "Continue with demo analysis"} <ArrowRight size={15} /></button>{uploadError && <p className="inline-error">{uploadError}</p>}      {uploadMessage && <div className="inline-success"><Check size={15} /><span>{uploadMessage} <button className="inline-link-button" onClick={openUploadedSample}>View selected sample results</button></span></div>}<div className="small-notice"><ShieldCheck size={15} /><span>Important: your photo is not analyzed by AI. The result page shows the fixed sample result you select, not a prediction about your uploaded image.</span></div></section>
+      <section className="panel sample-picker"><div className="panel-heading"><div><h2>1. Choose a sample image</h2><p>Each image is paired with its own predefined analysis.</p></div><span className="step-count">01</span></div><div className="sample-grid">{displaySamples.map((sample) => <button key={sample.id} type="button" aria-pressed={selectedDemo === sample.id} className={`sample-card ${selectedDemo === sample.id ? "selected" : ""}`} onClick={() => setSelectedDemo(sample.id)}><div className="sample-photo"><img src={sample.image} alt={sample.name} /><span className="photo-tag">DEMO PHOTO</span><span className="selection-check"><Check size={13} /></span></div><span className="sample-card-copy"><strong>{sample.name}</strong><small>{sample.description}</small><span><MapPin size={12} />{sample.location}</span></span></button>)}</div><button className="button button-primary analyze-button" onClick={openSample}>Analyze with AI <ArrowRight size={16} /></button></section>
+      <section className="panel upload-panel"><div className="panel-heading"><div><h2>2. Preview your own image</h2><p>Upload is validated locally and by the demo API.</p></div><span className="step-count">02</span></div><label className={`drop-zone ${preview ? "has-preview" : ""}`}><input type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" onChange={chooseFile} /><span className="drop-copy"><span className="drop-icon"><Upload size={19} /></span><strong>Choose a site image</strong><small>JPG or PNG · up to 10 MB</small></span>{preview && <img className="upload-preview" src={preview} alt="Your selected image preview" />}</label>{file && <div className="file-line"><FileImage size={14} /><span>{file.name} · {(file.size / 1024 / 1024).toFixed(2)} MB</span><button aria-label="Remove image" onClick={() => { setFile(null); setPreview(""); setUploadMessage(""); }}> <X size={14} /></button></div>}<div className="demo-select"><label htmlFor="demo-result">Demo result to explore</label><select id="demo-result" value={selectedDemo} onChange={(event) => setSelectedDemo(event.target.value)}>{displaySamples.map((sample) => <option value={sample.id} key={sample.id}>{sample.name}</option>)}</select></div><button className="button button-outline upload-action" disabled={!file || uploading} onClick={submitUpload}>{uploading ? "Validating image…" : "Continue with demo analysis"} <ArrowRight size={15} /></button>{uploadError && <p className="inline-error">{uploadError}</p>}      {uploadMessage && <div className="inline-success"><Check size={15} /><span>{uploadMessage} <button className="inline-link-button" onClick={openUploadedSample}>View selected sample results</button></span></div>}<div className="small-notice"><ShieldCheck size={15} /><span>Important: your photo is not analyzed by AI. The result page shows the fixed sample result you select, not a prediction about your uploaded image.</span></div></section>
     </div>
-    <div className="disclaimer"><CircleHelp size={16} /><span><strong>Future AI feature.</strong> Real image detection and annotated outputs are planned; this evaluation prototype uses stable sample JSON records only.</span></div>
-  </>}</DataState>;
+    <div className="disclaimer"><CircleHelp size={16} /><span><strong>Simulated AI detection.</strong> Real image detection and annotated outputs are planned; this prototype uses predefined sample results and photo-specific illustrative overlays.</span></div>
+  </>;
+  }}</DataState>;
 }
 
 function AnalysisResultPage() {
@@ -785,34 +789,35 @@ function AnalysisResultPage() {
     });
   }
 
-  return <DataState state={state}>{(result) => <>
-    <div className="breadcrumbs"><Link to="/analysis">Waste analysis</Link><ChevronRight size={13} /><span>{result.sample?.name}</span></div>
-    <PageTitle eyebrow="ANALYSIS RESULTS" title={result.sample?.name || "Sample analysis"} description={result.sample?.description} action={<div className="page-actions"><button className="button button-outline" disabled={analysisRunning} onClick={() => runAnalysis(result.materials.length)}>{analysisRunning ? "Analyzing…" : "Analyze with AI"}</button><Link className="button button-primary" to={`/quantification?assessmentId=${result.assessment_id}`}>Continue to Quantification <ArrowRight size={14} /></Link></div>} />
-    <div className="result-banner yolo-demo-banner"><div><strong>Simulated YOLO Detection – Demo Only</strong><span>Results are predefined illustrative visualizations and are not generated by a real ML model.</span></div><span className="yolo-status">{analysisRunning ? `SCANNING ${scanProgress}%` : visibleBoxes > 0 ? "DETECTION COMPLETE" : "READY"}</span></div>
+  return <DataState state={state}>{(result) => {
+    const sample = getWasteSample(result.sample);
+    const regions = detectionRegionsBySample[sample?.id] || [];
+    const regionByMaterial = new Map(regions.map((region) => [region.materialId, region]));
+    const detectedMaterials = result.materials.filter((material) => regionByMaterial.has(material.material_id));
+    const visibleMaterialIds = new Set(detectedMaterials.slice(0, visibleBoxes).map((material) => material.material_id));
+    return <>
+    <div className="breadcrumbs"><Link to="/analysis">Waste analysis</Link><ChevronRight size={13} /><span>{sample?.name}</span></div>
+    <PageTitle eyebrow="ANALYSIS RESULTS" title={sample?.name || "Sample analysis"} description={sample?.description} action={<div className="page-actions"><button className="button button-outline" disabled={analysisRunning} onClick={() => runAnalysis(detectedMaterials.length)}>{analysisRunning ? "Analyzing image…" : "Analyze with AI"}</button><Link className="button button-primary" to={`/quantification?assessmentId=${result.assessment_id}`}>Continue to Quantification <ArrowRight size={14} /></Link></div>} />
+    <div className="result-banner yolo-demo-banner"><div><strong>Simulated AI detection · Prototype data</strong><span>Photo-specific boxes and confidence values are illustrative; no trained model is running.</span></div><span className="yolo-status" aria-live="polite">{analysisRunning ? `SCANNING ${scanProgress}%` : visibleBoxes > 0 ? "DETECTION COMPLETE" : "READY"}</span></div>
     <div className="result-layout">
       <div className="panel original-image">
         <div className="panel-heading">
-          <div><h2>Visual detection preview</h2><p>{result.sample?.location}</p></div>
+        <div><h2>Visual detection preview</h2><p>{sample?.location}</p></div>
           <div className="image-toggle">
-            <button className={imageMode === "original" ? "active" : ""} onClick={() => setImageMode("original")}>Original</button>
-            <button className={imageMode === "detected" ? "active" : ""} onClick={() => setImageMode("detected")}>Detection Preview</button>
+          <button type="button" aria-pressed={imageMode === "original"} className={imageMode === "original" ? "active" : ""} onClick={() => setImageMode("original")}>Original Image</button>
+          <button type="button" aria-pressed={imageMode === "detected"} className={imageMode === "detected" ? "active" : ""} onClick={() => setImageMode("detected")}>AI Detection View</button>
           </div>
         </div>
         <div className={`annotated-image ${analysisRunning ? "is-scanning" : ""}`}>
-          <img src={result.sample?.image} alt={result.sample?.name} />
-          {analysisRunning && <div className="scan-overlay"><span className="scan-line" style={{ top: `${scanProgress}%` }} /><div className="scan-progress"><strong>YOLO scan</strong><span>{scanProgress}%</span></div></div>}
-          {imageMode === "detected" && result.materials.map((material, index) => {
-            const positions = [
-              { left: "8%", top: "18%", width: "28%", height: "24%" },
-              { left: "58%", top: "14%", width: "25%", height: "31%" },
-              { left: "16%", top: "58%", width: "34%", height: "22%" },
-              { left: "62%", top: "61%", width: "26%", height: "18%" }
-            ];
-            const position = positions[index % positions.length];
-            return index < visibleBoxes ? <div className={`detection-box box-${material.material_id}`} style={position} key={material.material_id}><span>{material.name} · {material.confidence}%</span><small>{material.count} objects</small></div> : null;
-          })}
+        <img src={sample?.image} alt={sample?.name} />
+        {analysisRunning && <div className="scan-overlay" aria-label="Simulated image analysis in progress"><span className="scan-line" style={{ top: `${scanProgress}%` }} /><div className="scan-progress"><span className="scan-spinner" /><strong>Analysing image…</strong><span>{scanProgress}%</span></div></div>}
+        {imageMode === "detected" && detectedMaterials.map((material) => {
+          const region = regionByMaterial.get(material.material_id);
+          const position = { left: `${region.left}%`, top: `${region.top}%`, width: `${region.width}%`, height: `${region.height}%` };
+          return visibleMaterialIds.has(material.material_id) ? <div className={`detection-box box-${material.material_id}`} style={position} key={material.material_id}><span>{material.name} · {material.confidence}%</span></div> : null;
+        })}
         </div>
-        <div className="image-caption"><MapPin size={14} />{result.sample?.location}<span>•</span>{imageMode === "detected" ? "Illustrative overlay" : "Predefined image record"}</div>
+        <div className="image-caption"><MapPin size={14} />{sample?.location}<span>•</span>{imageMode === "detected" ? "Illustrative overlay" : "Predefined image record"}</div>
         {imageMode === "detected" && <div className="detection-legend">{result.materials.map((material) => <span key={material.material_id}><i className={`dot-${material.material_id}`} />{material.name}<b>{material.confidence}%</b></span>)}</div>}
         <div className="count-explainer"><ShieldCheck size={15} /><span>Illustrative AI Detection Preview – Results are predefined sample data. Actual model inference will be integrated in a future implementation.</span></div>
       </div>
@@ -829,7 +834,19 @@ function AnalysisResultPage() {
         <div className="count-explainer"><CircleHelp size={15} /><span>Object counts describe predefined sample detections only. Counts are not measurements of weight, volume, or material quality.</span></div>
       </section></div>
     <section className="panel result-table-panel"><div className="panel-heading"><div><h2>Material-wise breakdown</h2><p>Use the quantification page to explore editable sample quantities.</p></div><Link className="button button-outline small-button" to="/quantification">Edit quantities <ArrowRight size={14} /></Link></div><MaterialTable materials={result.materials} /></section>
-  </>}</DataState>;
+  </>;
+  }}</DataState>;
+}
+
+function AssessmentContext({ record }) {
+  const sample = getWasteSample(record.sample || { id: record.sample_id });
+  return <div className="assessment-context">
+    <img src={sample.image} alt="" />
+    <span>ASSESSMENT</span>
+    <strong>{sample.name}</strong>
+    <small>{sample.location}</small>
+    <span className="workflow-status">{record.status}</span>
+  </div>;
 }
 
 function MaterialTable({ materials, editable = false, onChange }) {
@@ -858,10 +875,10 @@ function QuantificationPage() {
   }
   return <DataState state={state}>{() => <>
     <PageTitle eyebrow="MATERIAL RECORDS" title="Material quantification" description="Enter measured quantities separately from detected object counts." action={<div className="page-actions"><button className="button button-outline" onClick={() => { setMaterials(state.data.materials.map((item) => ({ ...item, changed: false }))); setReportStatus(""); }}><ArrowDownToLine size={15} /> Reset values</button><button className="button button-primary" onClick={updateReport} disabled={!materials}>Save Quantities</button></div>} />
-    <div className="assessment-context"><span>ASSESSMENT</span><strong>{state.data.sample?.name}</strong><span className="workflow-status">{state.data.status}</span></div>
+    <AssessmentContext record={state.data} />
     <div className="quant-note"><ShieldCheck size={17} /><span><strong>Sample values are not measured weights.</strong> The table uses predefined quantities. Adjust them to explore the workflow; values you edit are marked as manual entry.</span></div>
     {reportStatus && <div className="inline-success"><Check size={15} />{reportStatus}</div>}
-    <section className="panel result-table-panel"><div className="panel-heading"><div><h2>{state.data.sample?.name} — material record</h2><p>Quantities can use kg, tonnes, cubic metres, or pieces.</p></div><span className="sample-label">ASSESSMENT RECORD</span></div>{materials && <MaterialTable materials={materials} editable onChange={update} />}</section>
+    <section className="panel result-table-panel"><div className="panel-heading"><div><h2>{getWasteSample(state.data.sample)?.name} — material record</h2><p>Quantities can use kg, tonnes, cubic metres, or pieces.</p></div><span className="sample-label">ASSESSMENT RECORD</span></div>{materials && <MaterialTable materials={materials} editable onChange={update} />}</section>
     <div className="quant-foot"><span><strong>Object count:</strong> illustrative visual count</span><span><strong>Quantity:</strong> sample / manually entered</span><span><strong>Condition:</strong> requires on-site verification</span></div>
     <div className="workflow-actions"><Link className="button button-outline" to={`/analysis/${state.data.sample_id}?assessmentId=${state.data.assessment_id}`}>Back to Detection</Link><Link className="button button-primary" to={`/condition/${state.data.assessment_id}`}>Continue to Condition Assessment <ArrowRight size={14} /></Link></div>
   </>}</DataState>;
@@ -894,7 +911,7 @@ function ConditionPage() {
 
   return <DataState state={state}>{(record) => <>
     <PageTitle eyebrow="CONDITION ASSESSMENT" title="Confirm material condition" description="User-confirmed condition information for this assessment." />
-    <div className="assessment-context"><span>ASSESSMENT</span><strong>{record.sample?.name}</strong><span className="workflow-status">{record.status}</span></div>
+    <AssessmentContext record={record} />
     <section className="panel condition-assessment-panel">
       <div className="panel-heading"><div><h2>Material condition records</h2><p>These selections are not damage detections.</p></div><span className="detected-count">{materials?.length || 0} materials</span></div>
       <div className="condition-list">{materials?.map((item, index) => <article className="condition-row" key={item.material_id}>
@@ -920,8 +937,10 @@ function RecommendationsPage() {
   const assessmentState = useApi(() => assessmentId ? api.assessment(assessmentId) : api.assessments().then((items) => items[0] || api.openAssessment("sample-mixed-renovation")), [assessmentId]);
   return <DataState state={state}>{(items) => <>
     <PageTitle eyebrow="CIRCULAR ROUTES" title="Reuse & recycling recommendations" description="Preliminary educational ideas for possible material pathways—not professional certification." />
-    <DataState state={assessmentState}>{(record) => <div className="assessment-context"><span>ASSESSMENT</span><strong>{record.sample?.name}</strong><span className="workflow-status">{record.status}</span></div>}</DataState>
-    <div className="table-scroll recommendations-table"><table className="data-table"><thead><tr><th>Material</th><th>Recommendations</th><th>Description</th><th>Condition</th><th>Create reusable listing</th></tr></thead><tbody>{items.map((item) => { const createParams = new URLSearchParams({ assessmentId: item.assessment_id || assessmentId || "", materialId: item.material_id, material: item.material, quantity: item.quantity ?? "", unit: item.unit ?? "pieces", condition: item.condition || "Requires Inspection", create: "1" }); const conditionTone = item.condition === "Good / Reusable" ? "ready" : ["Damaged", "Contaminated", "Requires Inspection"].includes(item.condition) ? "needs-review" : "neutral"; return <tr key={item.material_id}><td className="recommendation-material"><strong>{item.material}</strong><small className="table-secondary-text">{item.quantity ?? "—"} {item.unit}</small></td><td><span className="recommendation-route">{item.route}</span></td><td className="recommendation-description">{item.explanation}</td><td><span className={`recommendation-condition ${conditionTone}`}>{item.condition}</span><small className="table-secondary-text recommendation-condition-note">{item.note}</small></td><td><Link className="button button-secondary recommendation-action" to={`/marketplace?${createParams.toString()}`}>Create reusable listing <ArrowRight size={13} /></Link></td></tr>; })}</tbody></table></div>
+    <DataState state={assessmentState}>{(record) => <>
+      <AssessmentContext record={record} />
+      <div className="table-scroll recommendations-table"><table className="data-table"><thead><tr><th>Material</th><th>Recommendations</th><th>Description</th><th>Condition</th><th>Create reusable listing</th></tr></thead><tbody>{items.map((item) => { const createParams = new URLSearchParams({ assessmentId: item.assessment_id || record.assessment_id || assessmentId || "", sampleId: record.sample_id, materialId: item.material_id, material: item.material, quantity: item.quantity ?? "", unit: item.unit ?? "pieces", condition: item.condition || "Requires Inspection", create: "1" }); const conditionTone = item.condition === "Good / Reusable" ? "ready" : ["Damaged", "Contaminated", "Requires Inspection"].includes(item.condition) ? "needs-review" : "neutral"; return <tr key={item.material_id}><td className="recommendation-material"><strong>{item.material}</strong><small className="table-secondary-text">{item.quantity ?? "—"} {item.unit}</small></td><td><span className="recommendation-route">{item.route}</span></td><td className="recommendation-description">{item.explanation}</td><td><span className={`recommendation-condition ${conditionTone}`}>{item.condition}</span><small className="table-secondary-text recommendation-condition-note">{item.note}</small></td><td><Link className="button button-secondary recommendation-action" to={`/marketplace?${createParams.toString()}`}>Create reusable listing <ArrowRight size={13} /></Link></td></tr>; })}</tbody></table></div>
+    </>}</DataState>
     <div className="disclaimer"><ShieldCheck size={16} /><span><strong>Not a professional assessment.</strong> Suitability depends on material composition, contamination, condition, applicable regulations, and receiving-facility criteria. Confirm with qualified professionals.</span></div>
   </>}</DataState>;
 }
@@ -967,6 +986,7 @@ function MarketplacePage({ role, authenticated, onOpenLogin }) {
       quantity: Number(params.get("quantity")) || current.quantity,
       unit: params.get("unit") || current.unit,
       condition: params.get("condition") || current.condition,
+      image: getWasteImage(params.get("sampleId"), ""),
       description: `Reusable material from assessment ${params.get("assessmentId") || "demo"}.`
     }));
     setShowCreate(true);
@@ -1341,10 +1361,12 @@ function formatImpactNumber(value) {
 function ImpactPage() {
   const assessmentId = currentAssessmentId();
   const state = useApi(() => api.impact(assessmentId), [assessmentId]);
+  const assessmentState = useApi(() => assessmentId ? api.assessment(assessmentId) : Promise.resolve(null), [assessmentId]);
   return <DataState state={state}>{(data) => {
     const maxQuantity = Math.max(...data.material_distribution.map((item) => Number(item.quantity) || 0), 1);
     return <>
       <PageTitle eyebrow="RECOVERY POTENTIAL" title="Impact Report" description={assessmentId ? "Individual assessment report" : "Overall project dashboard · all saved assessments"} action={<span className="sample-label large">ILLUSTRATIVE DATA</span>} />
+      {assessmentId && <DataState state={assessmentState}>{(record) => <AssessmentContext record={record} />}</DataState>}
       <div className="stats-grid">
         <Metric icon={Recycle} label="Total sample waste" value={`${formatImpactNumber(data.total_sample_quantity)} t/kg`} detail="Mixed sample units" />
         <Metric icon={Leaf} label="Reusable quantity" value={formatImpactNumber(data.reusable_quantity)} detail="Illustrative sample value" />
@@ -1372,7 +1394,7 @@ function ImpactPage() {
 function AboutPage() {
   const steps = [
     ["01", "Select or upload an image", "Choose a predefined construction-waste photograph or preview your own JPG / PNG."],
-    ["02", "AI-based material detection", "Planned future capability. This prototype does not run a model; sample scans have fixed illustrative outputs."],
+    ["02", "AI-based material detection", "A simulated scan shows photo-specific illustrative detections; a trained model is planned for a future release."],
     ["03", "Record material quantities", "Review counts separately from predefined or manually entered kg, tonnes, cubic metres, or piece quantities."],
     ["04", "Explore recovery routes", "See preliminary reuse and recycling suggestions alongside the quality checks they require."],
     ["05", "Find a next use", "Browse example marketplace listings and send a demo enquiry to the seller inbox; no external seller is contacted."]
