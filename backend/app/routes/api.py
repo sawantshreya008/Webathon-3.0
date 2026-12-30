@@ -285,19 +285,23 @@ def recommendations(assessment_id: str | None = None, user: dict = Depends(curre
         unit = material.get("unit")
         if condition == "Good / Reusable":
             recommendation["route"] = "Direct reuse"
-            recommendation["explanation"] = f"{material['name']} is user-confirmed reusable. Consider a qualified reuse pathway for the recorded {quantity} {unit}."
+            recommendation["explanation"] = "Material is suitable for reuse after a basic quality check."
+            recommendation["note"] = "Suitable for reuse after a basic quality check."
         elif condition == "Damaged":
             recommendation["route"] = "Repair, processing or recycling"
-            recommendation["explanation"] = f"The recorded {material['name']} is damaged. Use repair or approved processing only after inspection."
+            recommendation["explanation"] = "Assess the damage before repair or recycling."
+            recommendation["note"] = "Check the damage; repair or send for recycling."
+        elif condition == "Mixed":
+            recommendation["route"] = "Separated assessment"
+            recommendation["explanation"] = "Separate and assess the material before choosing a recovery route."
+            recommendation["note"] = "Sort the materials before reuse or recycling."
         elif condition == "Contaminated":
             recommendation["route"] = "Special handling assessment"
-            recommendation["explanation"] = f"{material['name']} is marked contaminated. Do not reuse until hazards and contamination are assessed."
+            recommendation["explanation"] = "Assess hazards before handling, reuse or disposal."
+            recommendation["note"] = "Remove contaminants or send for suitable disposal."
         elif condition == "Requires Inspection":
             recommendation["route"] = "Inspection before reuse"
             recommendation["explanation"] = f"{material['name']} requires inspection before a reuse or recycling decision."
-        else:
-            recommendation["route"] = "Separated assessment"
-            recommendation["explanation"] = f"The {material['name']} record is mixed and should be separated and assessed before reuse."
         dynamic.append({
             **recommendation,
             "quantity": quantity,

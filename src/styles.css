@@ -602,6 +602,9 @@ label,.page-content label,.demo-select label,.match-form label,.create-listing-f
 .auth-close:hover{border-color:var(--primary);color:var(--primary)}
 .auth-dialog-brand{display:flex;align-items:center;gap:9px;color:var(--primary);font-size:15px;font-weight:600}
 .auth-dialog-brand .brand-logo-image{width:40px;height:28px}
+.profile-dialog-brand>span{color:#C4612F;font-family:"Poppins",sans-serif;font-weight:600}
+.sample-report-label{margin:0 0 10px;color:var(--muted);font-size:10px;font-weight:600}
+.sample-report-note{margin:12px 0 0;color:var(--muted);font-size:9px;line-height:1.5}
 .auth-dialog h2{margin:20px 0 5px;color:var(--text);font-size:22px;letter-spacing:-.6px}
 .auth-description{margin:0 0 18px;color:var(--muted);font-size:11px;line-height:1.55}
 .auth-form{display:grid;gap:12px}

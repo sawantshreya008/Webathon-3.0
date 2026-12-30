@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app import auth
 from app.main import app
 from app.routes import api as api_routes
+from app.services.data import load_data
 
 
 class AuthenticationFlowTests(unittest.TestCase):
@@ -19,6 +20,7 @@ class AuthenticationFlowTests(unittest.TestCase):
         api_routes._demo_locations = []
         api_routes._enquiries = []
         api_routes._material_requests = []
+        api_routes._assessments = {}
         self.client = TestClient(app)
 
     def tearDown(self):
@@ -218,6 +220,56 @@ class AuthenticationFlowTests(unittest.TestCase):
             },
         )
         self.assertEqual(self.client.get("/api/enquiries").json()[0]["seller_response"], "Yes, it is available.")
+
+    def test_condition_changes_drive_assessment_recommendations_without_affecting_other_materials(self):
+        self.signup("conditions@example.com", "seller")
+        assessment = self.client.post(
+            "/api/assessments/open",
+            json={"sample_id": "sample-mixed-renovation"},
+        ).json()
+        materials = assessment["materials"]
+        selected_conditions = ["Good / Reusable", "Damaged", "Mixed", "Contaminated"]
+        for material, condition in zip(materials, selected_conditions):
+            material["assessment_condition"] = condition
+            material["condition"] = condition
+        self.client.put(
+            f"/api/assessments/{assessment['assessment_id']}/materials",
+            json={"materials": materials, "status": "Condition assessment saved"},
+        )
+
+        recommendations = self.client.get(
+            f"/api/recommendations?assessment_id={assessment['assessment_id']}"
+        ).json()
+        self.assertEqual(
+            [(item["condition"], item["route"], item["note"]) for item in recommendations],
+            [
+                ("Good / Reusable", "Direct reuse", "Suitable for reuse after a basic quality check."),
+                ("Damaged", "Repair, processing or recycling", "Check the damage; repair or send for recycling."),
+                ("Mixed", "Separated assessment", "Sort the materials before reuse or recycling."),
+                ("Contaminated", "Special handling assessment", "Remove contaminants or send for suitable disposal."),
+            ],
+        )
+        self.assertEqual(recommendations[0]["explanation"], "Material is suitable for reuse after a basic quality check.")
+        self.assertEqual(recommendations[1]["explanation"], "Assess the damage before repair or recycling.")
+        self.assertEqual(recommendations[2]["explanation"], "Separate and assess the material before choosing a recovery route.")
+        self.assertEqual(recommendations[3]["explanation"], "Assess hazards before handling, reuse or disposal.")
+
+        untouched_assessment = self.client.post(
+            "/api/assessments/open",
+            json={"sample_id": "sample-concrete-demolition"},
+        ).json()
+        default_recommendations = self.client.get(
+            f"/api/recommendations?assessment_id={untouched_assessment['assessment_id']}"
+        ).json()
+        self.assertEqual(default_recommendations[0]["condition"], "Requires Inspection")
+        self.assertEqual(
+            default_recommendations[0]["note"],
+            next(
+                item["note"]
+                for item in load_data()["recommendations"]
+                if item["material_id"] == default_recommendations[0]["material_id"]
+            ),
+        )
 
 
 if __name__ == "__main__":

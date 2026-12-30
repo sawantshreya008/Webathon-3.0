@@ -3,7 +3,7 @@ import { translateText } from "./i18n.js";
 import { detectionRegionsBySample, getWasteImage, getWasteSample, wasteSamples } from "./data/wasteSamples.js";
 
 describe("PunarNirmaan prototype shell", () => {
-  it("defines the demo validation contract", () => {
+  it("defines the image validation contract", () => {
     expect(["JPG", "JPEG", "PNG"]).toContain("PNG");
   });
 
@@ -35,6 +35,13 @@ describe("PunarNirmaan prototype shell", () => {
   it("translates shared interface text into Hindi and Marathi", () => {
     expect(translateText("Explore Marketplace", "hi")).toBe("बाज़ार देखें");
     expect(translateText("Explore Marketplace", "mr")).toBe("बाजारपेठ पाहा");
+  });
+
+  it("translates the analyse waste page labels", () => {
+    expect(translateText("Analyse site waste", "hi")).toBe("निर्माण स्थल के अपशिष्ट का विश्लेषण करें");
+    expect(translateText("View waste report", "hi")).toBe("अपशिष्ट रिपोर्ट देखें");
+    expect(translateText("Analyse site waste", "mr")).toBe("बांधकामस्थळातील कचऱ्याचे विश्लेषण करा");
+    expect(translateText("View waste report", "mr")).toBe("कचरा अहवाल पाहा");
   });
 
   it("translates the new branding and login labels", () => {
@@ -72,6 +79,17 @@ describe("PunarNirmaan prototype shell", () => {
       .toBe("डेमो पूछताछ विक्रेता के इनबॉक्स में भेजी गई; कोई बाहरी संदेश नहीं भेजा गया। संदर्भ: ENQ-ABC123");
   });
 
+  it("translates condition-specific recommendation notes", () => {
+    expect(translateText("Suitable for reuse after a basic quality check.", "hi"))
+      .toBe("बुनियादी गुणवत्ता जाँच के बाद पुनः उपयोग के लिए उपयुक्त।");
+    expect(translateText("Check the damage; repair or send for recycling.", "hi"))
+      .toBe("क्षति की जाँच करें; मरम्मत करें या पुनर्चक्रण के लिए भेजें।");
+    expect(translateText("Sort the materials before reuse or recycling.", "mr"))
+      .toBe("पुनर्वापर किंवा पुनर्चक्रणापूर्वी साहित्य वेगळे करा.");
+    expect(translateText("Remove contaminants or send for suitable disposal.", "mr"))
+      .toBe("दूषित घटक काढा किंवा योग्य विल्हेवाटीसाठी पाठवा.");
+  });
+
   it("preserves surrounding whitespace and dynamic IDs in translated messages", () => {
     expect(translateText(" BUYER MODE ", "hi")).toBe(" खरीदार मोड ");
     expect(translateText("Request failed (500)", "mr")).toBe("विनंती अयशस्वी (५००)");
@@ -80,8 +98,8 @@ describe("PunarNirmaan prototype shell", () => {
     expect(translateText("12 objects", "mr")).toBe("१२ वस्तू");
     expect(translateText("Rule-based match: material compatible, quantity is below requested amount", "mr"))
       .toBe("नियमांवर आधारित जुळणी: साहित्य सुसंगत आहे, प्रमाण मागितलेल्या प्रमाणापेक्षा कमी आहे");
-    expect(translateText("Demo listing created: Salvaged red bricks", "hi"))
-      .toBe("डेमो सूची बनाई गई: पुनः प्राप्त लाल ईंटें");
+    expect(translateText("Listing created: Salvaged red bricks", "hi"))
+      .toBe("सूची बनाई गई: पुनः प्राप्त लाल ईंटें");
     expect(translateText("Response sent for ENQ-ABC123.", "mr"))
       .toBe("या संदर्भासाठी उत्तर पाठवले ENQ-ABC123.");
   });
