@@ -17,9 +17,10 @@ DATABASE_PATH = Path(os.getenv(
     "AUTH_DATABASE_PATH",
     str(Path(__file__).parent / "data" / "auth.sqlite3"),
 ))
+IS_PRODUCTION = os.getenv("APP_ENV", "development").casefold() == "production"
 JWT_SECRET = os.getenv("JWT_SECRET_KEY")
 if not JWT_SECRET:
-    if os.getenv("APP_ENV", "development").casefold() == "production":
+    if IS_PRODUCTION:
         raise RuntimeError("JWT_SECRET_KEY must be configured in production.")
     JWT_SECRET = secrets.token_urlsafe(48)
     logging.getLogger(__name__).warning(
@@ -28,7 +29,10 @@ if not JWT_SECRET:
 elif len(JWT_SECRET.encode("utf-8")) < 32:
     raise RuntimeError("JWT_SECRET_KEY must contain at least 32 bytes.")
 COOKIE_NAME = "punarnirman_session"
-COOKIE_SECURE = os.getenv("AUTH_COOKIE_SECURE", "false").casefold() == "true"
+COOKIE_SECURE = os.getenv(
+    "AUTH_COOKIE_SECURE",
+    "true" if IS_PRODUCTION else "false",
+).casefold() == "true"
 password_hasher = PasswordHasher()
 
 

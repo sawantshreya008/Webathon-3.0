@@ -64,3 +64,31 @@ Run backend authentication tests with:
 cd backend
 python -m unittest discover -s tests
 ```
+
+## Deploy prototype (Vercel + Render)
+
+This prototype keeps SQLite for accounts/sessions and in-memory data for demo listings, assessments, enquiries, and requests.
+
+### 1. Backend on Render
+
+Use the included `render.yaml` Blueprint or create a Web Service manually with:
+
+- **Root Directory:** `backend`
+- **Build Command:** `pip install -r requirements.txt`
+- **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- **Health Check Path:** `/api/health`
+
+Required environment variables on Render:
+
+- `APP_ENV=production`
+- `JWT_SECRET_KEY=<unique random secret, at least 32 bytes>` (auto-generated when using `render.yaml`)
+- `AUTH_COOKIE_SECURE=true` (defaults to `true` when `APP_ENV=production`)
+- `CORS_ORIGINS=https://<your-vercel-domain>.vercel.app` (comma-separated if multiple origins are needed)
+- Optional: `AUTH_DATABASE_PATH=/path/to/persistent/auth.sqlite3` (if you attach a Render persistent disk; without one, SQLite accounts and sessions reset on redeploy/restart)
+
+### 2. Frontend on Vercel
+
+1. Replace `https://YOUR-RENDER-BACKEND.onrender.com` in `vercel.json` with your deployed Render backend URL (no trailing slash).
+2. Deploy the repo root on Vercel with the default Vite settings (`npm run build`, output directory `dist`).
+3. `vercel.json` proxies `/api/*` to Render before the SPA catch-all rewrite, keeping frontend and API requests on the same origin so `HttpOnly`, `SameSite=Lax`, `Secure` session cookies work without cross-site cookie issues.
+4. Set `CORS_ORIGINS` on Render to your final Vercel URL (and redeploy Render if updated).
